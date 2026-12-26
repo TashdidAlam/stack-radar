@@ -8,7 +8,9 @@ RUN npm run build
 
 # nginxinc/nginx-unprivileged:stable-alpine
 FROM nginxinc/nginx-unprivileged:stable-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY nginx.conf /etc/nginx/templates/default.conf.template
+# The name of the API service, and the name server of the container from /etc/resolv.conf.
+ENV API_HOST=api NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
 COPY --from=build /web/dist /usr/share/nginx/html
 # nginx, not root. As a number, so that Kubernetes can check it.
 USER 101

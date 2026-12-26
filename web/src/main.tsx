@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
-import { load, type Data } from './api'
+import { load, type Data, type Status } from './api'
 import { News, type View } from './news'
 import { go } from './parts'
 import { change, prune, read, watch } from './saved'
@@ -32,6 +32,8 @@ function App() {
   const screen = path === 'tools' || path === 'story' || path === 'support' ? path : 'news'
 
   const [state, setState] = useState<State>({ phase: 'loading' })
+  // The last status that /api/sources gave. It stays when a later load fails.
+  const [known, setKnown] = useState<Status | null>(null)
   const [saved, setSaved] = useState(read)
   const [view, setView] = useState<View>({ topic: 'all', shown: 50, allAffecting: false, doneOpen: false })
   const [said, announce] = useState('')
@@ -45,7 +47,9 @@ function App() {
     loadedAt.current = Date.now()
     setState(now => (now.phase === 'error' ? { phase: 'loading' } : now))
     try {
-      const data = await load()
+      // On failure the status comes alone; on success together with the stories it belongs to.
+      const data = await load(setKnown)
+      setKnown(before => data.status ?? before)
       setState({ phase: 'ready', ...data })
       setSaved(change(now => prune(now, data.stories)))
     } catch {
@@ -89,13 +93,11 @@ function App() {
     document.title = h1 ? `${h1.textContent} - Stack Radar` : 'Stack Radar'
   })
 
-  const status = state.phase === 'ready' ? state.status : null
   const updated =
-    state.phase === 'loading' ? 'Last update: loading'
-    : !status ? 'Last update unknown'
-    : !status.last_update_at ? 'Not updated yet'
-    : `${status.out_of_date ? 'Out of date. ' : ''}Last update ${when(status.last_update_at)}`
-  const old = state.phase !== 'loading' && (!status || status.out_of_date)
+    !known ? (state.phase === 'loading' ? 'Last update: loading' : 'Last update unknown')
+    : !known.last_update_at ? 'Not updated yet'
+    : `${known.out_of_date ? 'Out of date. ' : ''}Last update ${when(known.last_update_at)}`
+  const old = known ? known.out_of_date : state.phase !== 'loading'
 
   let content
   if (state.phase === 'loading') {

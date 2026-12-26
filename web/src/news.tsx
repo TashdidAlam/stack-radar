@@ -99,6 +99,7 @@ export function News({ data, tools, chosen, saved, setSaved, view, setView, retr
     days.at(-1)![1].push(s)
   }
   const left = news.length - view.shown
+  const noun = view.topic === 'all' ? 'stories' : `${view.topic === 'ai' ? 'AI' : view.topic} stories`
 
   const setTopic = (topic: Filter) => {
     setView({ ...view, topic, shown: 50 })
@@ -187,7 +188,7 @@ export function News({ data, tools, chosen, saved, setSaved, view, setView, retr
                 <ul>{group.map(s => card(s, { short: true }))}</ul>
               </div>
             ))}
-            {!news.length && <p>{missing.length ? 'No stories yet, but not everything was checked.' : 'No stories in the last 14 days.'}</p>}
+            {!news.length && <p>{missing.length ? `No ${noun} yet, but not everything was checked.` : `No ${noun} in the last 14 days.`}</p>}
             {left > 0 && <button className="more" type="button" onClick={more}>Show {Math.min(50, left)} more</button>}
           </div>
         </section>

@@ -4,6 +4,8 @@ import type { Page } from '@playwright/test'
 const affects = (page: Page) => page.locator('.affects')
 const latest = (page: Page) => page.locator('section.latest')
 const h1 = (page: Page) => page.locator('h1')
+// The last read is 12 minutes old, so just after midnight it was "yesterday".
+const UPDATED = /^Last update (today|yesterday) at \d\d:\d\d$/
 const back = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event('focus')))
 
 test('3b-1: topic filter, headline opens the original in a new tab', async ({ page, context, api }) => {
@@ -150,12 +152,13 @@ test('3b-7: support page in order, due ones on the news page, asks for a version
   })
   await page.goto('/#/support')
   await expect(page.locator('.support b')).toHaveText([
-    'Node.js 20', 'PostgreSQL 13', 'Kubernetes 1.32', 'Redis 8', 'NGINX 1.30', 'MongoDB',
+    'Node.js 20', 'PostgreSQL 13', 'Kubernetes 1.32', 'Redis 8', 'MongoDB', 'NGINX 1.30',
   ])
   await expect(page.locator('.support .label')).toHaveText([
-    'Support ended', 'Support ends today', 'Support ends in 23 days', 'Support date unknown', 'Supported', 'Support date unknown',
+    'Support ended', 'Support ends today', 'Support ends in 23 days', 'Support date unknown', 'Support date unknown', 'Supported',
   ])
   await expect(page.locator('.support')).toContainText('No end date announced')
+  await expect(page.locator('.support li', { hasText: 'MongoDB' })).toContainText('The versions could not be read yet')
   await page.getByRole('link', { name: 'News', exact: true }).click()
   await expect(page.locator('.side li b')).toHaveText(['Node.js 20', 'PostgreSQL 13', 'Kubernetes 1.32'])
 
@@ -228,7 +231,7 @@ for (const gap of GAPS) {
 test('3b-9, 3b-10: the states of 2-6', async ({ page, context, api }) => {
   await page.goto('/')
   await expect(h1(page)).toHaveText('Choose your tools to see what affects you')
-  await expect(page.locator('.updated')).toContainText(/^Last update (today|yesterday) at \d\d:\d\d$/)
+  await expect(page.locator('.updated')).toHaveText(UPDATED)
   await expect(latest(page)).toContainText('No stories in the last 14 days.')
 
   await choose(context, { kubernetes: '' })
@@ -250,7 +253,8 @@ for (const broken of ['stories', 'tools'] as const) {
     await page.goto('/')
     await expect(h1(page)).toHaveText('Error: the news could not be loaded')
     await expect(page.getByText('No stories')).toHaveCount(0)
-    await expect(page.locator('.updated')).toHaveText('Last update unknown')
+    // /api/sources did answer, so the time is known.
+    await expect(page.locator('.updated')).toHaveText(UPDATED)
     Object.assign(api.answers, { [broken]: broken === 'tools' ? TOOLS : [story('Back again', 'news')] })
     await page.getByRole('button', { name: 'Try again' }).click()
     await expect(h1(page)).toHaveText('Choose your tools to see what affects you')
@@ -277,7 +281,7 @@ test('3b-11: stories only after sources, on every load; reload after 15 minutes'
     expect(count('/api/stories')).toBe(loads - 1)
     release()
     await expect.poll(() => count('/api/stories')).toBe(loads)
-    await expect(page.locator('.updated')).toContainText('Last update today')
+    await expect(page.locator('.updated')).toHaveText(UPDATED)
   }
   await check(1, () => page.goto('/'))
   await check(2, () => page.reload())
@@ -297,8 +301,53 @@ test('3b-11: stories only after sources, on every load; reload after 15 minutes'
   await page.clock.fastForward('16:00')
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
   await expect.poll(() => count('/api/stories')).toBe(4)
+  await expect(page.locator('.updated')).toHaveText(UPDATED)
+})
+
+test('3b-9: the last known update time stays when a later load fails', async ({ page, api }) => {
+  await page.clock.install()
+  await page.goto('/')
+  const updated = page.locator('.updated')
+  await expect(updated).toHaveText(UPDATED)
+  const time = await updated.textContent()
+  const comeBack = async () => {
+    await page.clock.fastForward('16:00')
+    await back(page)
+  }
+
+  // Nothing answers.
+  Object.assign(api.answers, { status: 503, stories: 503, tools: 503 })
+  await comeBack()
+  await expect(h1(page)).toHaveText('Error: the news could not be loaded')
+  await expect(updated).toHaveText(time!)
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(h1(page)).toHaveText('Error: the news could not be loaded')
+  await expect(updated).toHaveText(time!)
+
+  // The status answers with something newer, the stories don't.
+  api.answers.status = status({ out_of_date: true, last_update_at: ago(50) })
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(updated).toContainText(/^Out of date\. Last update \d/)
+})
+
+test('3b-9: "unknown" only if /api/sources never answered', async ({ page, api }) => {
+  Object.assign(api.answers, { status: 503, stories: 503 })
+  await page.goto('/')
+  await expect(h1(page)).toHaveText('Error: the news could not be loaded')
   await expect(page.locator('.updated')).toHaveText('Last update unknown')
 })
+
+for (const [filter, noun] of [['All', 'stories'], ['Security', 'security stories'], ['AI', 'AI stories'], ['Cloud', 'cloud stories']]) {
+  test(`3b-1: an empty "${filter}" list says so`, async ({ page, api }) => {
+    await page.goto('/')
+    await page.getByRole('button', { name: filter, exact: true }).click()
+    await expect(latest(page).locator('#list')).toHaveText(`No ${noun} in the last 14 days.`)
+    api.answers.status = status({ pending_items: 1, oldest_pending_since: ago(0.1) })
+    await page.reload()
+    await page.getByRole('button', { name: filter, exact: true }).click()
+    await expect(latest(page).locator('#list')).toHaveText(`No ${noun} yet, but not everything was checked.`)
+  })
+}
 
 test('3b-12: unknown saved tools are ignored', async ({ page, context }) => {
   await choose(context, { 'gone-tool': '9', constructor: '', __proto__: '', nginx: '0.1' })
@@ -313,10 +362,36 @@ test('3b-12: unknown saved tools are ignored', async ({ page, context }) => {
   await expect(page.getByLabel('Version of NGINX')).toHaveValue('0.1')
 })
 
-test('3b-12: broken saved data does not stop the page', async ({ page, context }) => {
-  await context.addInitScript(() => localStorage.setItem('stack-radar', '{"tools":[1],"done":{"x":{"urgency":"?"}}'))
+const BROKEN = {
+  'text that is not JSON': '{"tools":{"nginx":',
+  'null': 'null',
+  'a number': '42',
+  'a list': '[{"tools":{}}]',
+  'lists for objects': '{"tools":["nginx"],"done":["x"]}',
+  'text for objects': '{"tools":"nginx","done":"x"}',
+}
+for (const [name, saved] of Object.entries(BROKEN)) {
+  test(`3b-12: saved data that is ${name} does not stop the page`, async ({ page, context }) => {
+    await context.addInitScript(saved => localStorage.setItem('stack-radar', saved), saved)
+    await page.goto('/')
+    await expect(h1(page)).toHaveText('Choose your tools to see what affects you')
+  })
+}
+
+test('3b-12: wrong entries are dropped, the good ones stay', async ({ page, context, api }) => {
+  const one = story('One story', 'high', ['kubernetes'])
+  const two = story('Two story', 'high', ['kubernetes'])
+  api.answers.stories = [one, two]
+  const good = { urgency: 'high', cves: two.cves.map(c => c.id) }
+  const saved = {
+    tools: { kubernetes: '', nginx: 5, redis: null },
+    done: { [one.id]: { urgency: 'high', cves: 'none' }, [two.id]: good, a: null, b: { urgency: '?', cves: [] } },
+  }
+  await context.addInitScript(saved => localStorage.setItem('stack-radar', saved), JSON.stringify(saved))
   await page.goto('/')
-  await expect(h1(page)).toHaveText('Choose your tools to see what affects you')
+  await expect(page.locator('.side')).toContainText('Your toolsKubernetesChange tools')
+  await expect(affects(page).locator('#affects h3')).toHaveText([/^One story/])
+  await expect(page.locator('.group summary')).toHaveText('Done (1)')
 })
 
 for (const refused of ['reading and writing', 'writing']) {
@@ -380,7 +455,7 @@ test('3b-17: done stories: group, sentence, coming back, deleted marks, reload',
   api.answers.stories = [exploited, unsure, high]
   const reload = async () => {
     await page.reload()
-    await expect(page.locator('.updated')).toContainText('Last update today')
+    await expect(page.locator('.updated')).toHaveText(UPDATED)
   }
   const done = (name: string) => page.getByRole('button', { name: new RegExp(`^Mark as done ?: ${name}$`) })
   const open = affects(page).locator('#affects h3')
@@ -459,4 +534,9 @@ test('3b-17: a done mark shows in a second tab', async ({ page, context, api }) 
   await second.goto('/')
   await page.getByRole('button', { name: /^Mark as done/ }).click()
   await expect(second.locator('.group summary')).toHaveText('Done (1)')
+})
+
+test('3b-15: the health check of the API is not passed on', async ({ request }) => {
+  test.skip(!process.env.BASE_URL, 'only the container has this')
+  for (const path of ['/health', '/api/..%2fhealth']) expect((await request.get(path)).status(), path).toBe(404)
 })

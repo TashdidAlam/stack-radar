@@ -81,12 +81,16 @@ async function get<T>(path: string, list: keyof T): Promise<T> {
   return body
 }
 
-export async function load(): Promise<Data> {
+/** `answered` gets the status even if the rest fails. */
+export async function load(answered: (status: Status) => void): Promise<Data> {
   // /api/stories is asked only after /api/sources has answered or failed (docs/api.yaml).
   const status = await get<Status>('/api/sources', 'sources').catch(() => null)
   const [{ stories }, { tools }] = await Promise.all([
     get<{ stories: Story[] }>('/api/stories', 'stories'),
     get<{ tools: Tool[] }>('/api/tools', 'tools'),
-  ])
+  ]).catch(error => {
+    if (status) answered(status)
+    throw error
+  })
   return { status, stories, tools }
 }

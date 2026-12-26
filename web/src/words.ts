@@ -70,7 +70,8 @@ export function supportRows(chosen: Map<string, string>, tools: Map<string, Tool
   const rows: SupportRow[] = []
   for (const [id, version] of chosen) {
     const tool = tools.get(id)!
-    if (!version || !tool.has_versions) continue
+    // Without a chosen version there is only something to show if the versions could not be read.
+    if (!tool.has_versions || (!version && tool.versions.length)) continue
     const found = tool.versions.find(v => v.version === version)
     rows.push({ id, name: tool.name, ...(found ?? { version, support: 'unknown', support_ends_on: null, days_left: null }) })
   }

@@ -105,7 +105,7 @@ export interface Answers {
   tools: Tool[] | number
 }
 
-/** The policy of the web server, so that every test runs under it. */
+/** The policy of the web server, so that every test of the preview server runs under it. */
 export const CSP = /Content-Security-Policy "([^"]+)"/.exec(readFileSync(new URL('../nginx.conf', import.meta.url), 'utf8'))![1]
 
 export interface Api {
@@ -145,7 +145,8 @@ async function serve(context: BrowserContext): Promise<Api> {
       } else {
         await route.fulfill({ json: key === 'status' ? answer : { [key]: answer } })
       }
-    } else if (route.request().resourceType() === 'document' && pathname === '/') {
+    } else if (!process.env.BASE_URL && route.request().resourceType() === 'document' && pathname === '/') {
+      // The preview server sends no policy. A container sends its own, which is left as it is.
       const response = await route.fetch()
       await route.fulfill({ response, headers: { ...response.headers(), 'content-security-policy': CSP } })
     } else {

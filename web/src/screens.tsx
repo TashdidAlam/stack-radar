@@ -186,7 +186,7 @@ export function SupportScreen({ tools, chosen }: Choice) {
     )
   }
   const mine = [...chosen.keys()].map(id => tools.get(id)!)
-  const ask = mine.filter(t => t.has_versions && !chosen.get(t.id))
+  const ask = mine.filter(t => t.has_versions && !chosen.get(t.id) && t.versions.length)
   const without = mine.filter(t => !t.has_versions)
   return (
     <>
@@ -197,24 +197,16 @@ export function SupportScreen({ tools, chosen }: Choice) {
           <li key={r.id} className={`bar ${supportClass(r.support)}`}>
             <b>{r.name} {r.version}</b>
             <span className={`label ${supportClass(r.support)}`}>{supportLabel(r)}</span>
-            <span>{cap(supportDate(r))}</span>
+            <span>{cap(tools.get(r.id)!.versions.length ? supportDate(r) : 'the versions could not be read yet')}</span>
           </li>
         ))}
-        {ask.map(t =>
-          t.versions.length ? (
-            <li key={t.id} className="bar">
-              <b>{t.name}</b>
-              <span className="soft">No version chosen</span>
-              <a href={go(`tools/${t.id}`)}>Choose a version<span className="hidden"> of {t.name}</span></a>
-            </li>
-          ) : (
-            <li key={t.id} className="bar l3">
-              <b>{t.name}</b>
-              <span className="label l3">Support date unknown</span>
-              <span>The versions could not be read yet</span>
-            </li>
-          ),
-        )}
+        {ask.map(t => (
+          <li key={t.id} className="bar">
+            <b>{t.name}</b>
+            <span className="soft">No version chosen</span>
+            <a href={go(`tools/${t.id}`)}>Choose a version<span className="hidden"> of {t.name}</span></a>
+          </li>
+        ))}
       </ul>
       {without.length > 0 && <p className="intro soft">Without versions: {list(without.map(t => t.name))}.</p>}
       <p className="intro"><a href={go('tools')}>Change tools and versions</a></p>
