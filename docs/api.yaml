@@ -5,8 +5,11 @@ info:
   description: |
     Read-only. The rules behind the values are in docs/spec.md.
 
-    The reader's tool choice never reaches this API. The web app loads the
-    stories with `with_tools=true` and picks out the reader's own.
+    The reader's tool choice never reaches this API. The web app loads all
+    stories and does the filtering, by tool and by topic, in the browser.
+
+    Ask `/api/sources` before `/api/stories`. In the other order, news that
+    arrives in between is missing without a sign of it.
 
     The web server passes `/api/` on to this service, so browser and API share
     one address. `/health` is not passed on.
@@ -24,49 +27,19 @@ paths:
   /api/stories:
     get:
       operationId: listStories
-      summary: Stories of the last 14 days, newest first
+      summary: All stories of the last 14 days, newest first
       description: |
-        Ordered by `latest_at`, newest first, then by `id`. To get all stories,
-        repeat the request with `cursor` until `next_cursor` is null. If news
-        arrives in between, a story can come twice; keep one per `id`.
-      parameters:
-        - name: topic
-          in: query
-          description: Only stories that have this topic. Without it, all topics.
-          schema:
-            $ref: '#/components/schemas/Topic'
-        - name: with_tools
-          in: query
-          description: If true, only stories that affect at least one known tool.
-          schema:
-            type: boolean
-            default: false
-        - name: limit
-          in: query
-          description: Stories per page.
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 200
-            default: 50
-        - name: cursor
-          in: query
-          description: >-
-            The `next_cursor` of the page before. Send the same `topic` and
-            `with_tools` with it.
-          schema:
-            type: string
-            minLength: 1
-            maxLength: 200
+        Ordered by `latest_at`, newest first, then by `id`. Not paged: a story
+        moves up when an item joins it, so it could slip between two pages.
+        The answer is one consistent state of the data, always complete, with
+        each story once.
       responses:
         '200':
-          description: One page of stories. The list can be empty.
+          description: All stories. The list can be empty.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/StoryPage'
-        '422':
-          $ref: '#/components/responses/InvalidRequest'
+                $ref: '#/components/schemas/StoryList'
         '500':
           $ref: '#/components/responses/InternalError'
         '503':
@@ -164,7 +137,7 @@ paths:
 components:
   responses:
     InvalidRequest:
-      description: A parameter has a wrong type or value, or the cursor can't be read.
+      description: The story ID is not a UUID.
       content:
         application/json:
           schema:
@@ -172,7 +145,7 @@ components:
           example:
             error:
               code: invalid_request
-              message: limit must be between 1 and 200.
+              message: The story ID is not valid.
     InternalError:
       description: Something went wrong. The message holds no internal details.
       content:
@@ -214,17 +187,14 @@ components:
       type: string
       enum: [security, ai, cloud]
 
-    StoryPage:
+    StoryList:
       type: object
-      required: [stories, next_cursor]
+      required: [stories]
       properties:
         stories:
           type: array
           items:
             $ref: '#/components/schemas/Story'
-        next_cursor:
-          type: [string, 'null']
-          description: Null on the last page.
 
     Story:
       type: object
@@ -404,15 +374,27 @@ components:
 
     SourceStatus:
       type: object
-      required: [last_update_at, out_of_date, sources]
+      required: [last_update_at, pending_items, oldest_pending_since, out_of_date, sources]
       properties:
         last_update_at:
           type: [string, 'null']
           format: date-time
           description: Last time a news feed was read successfully. Null before the first time.
+        pending_items:
+          type: integer
+          minimum: 0
+          description: >-
+            Items that are stored but not matched yet. They are missing or old
+            in `/api/stories`, so above 0 don't say that nothing affects the reader.
+        oldest_pending_since:
+          type: [string, 'null']
+          format: date-time
+          description: Since when the oldest of them waits. Null exactly when `pending_items` is 0.
         out_of_date:
           type: boolean
-          description: True if that was more than 3 hours ago, or never.
+          description: >-
+            True if `last_update_at` is more than 3 hours ago or null, or if
+            `oldest_pending_since` is more than 1 hour ago.
         sources:
           type: array
           items:
@@ -437,7 +419,7 @@ components:
         state:
           type: string
           enum: [ok, failed, waiting]
-          description: How the last attempt ended. "waiting" means it was never tried.
+          description: How the last attempt ended. "waiting" means it was never tried. "ok" means its new items are stored.
         failure:
           type: [string, 'null']
           enum:
