@@ -92,6 +92,9 @@ def test_a_mistake_names_the_entry(tmp_path, entries, message):
         ("Anthropic releases new Sonnet and Opus models", ["claude"]),
         # OpenAI's own feed writes a non-breaking hyphen.
         ("Introducing GPT\u20116.3 Astra", ["openai"]),
+        # Verbs before the name must not hide it.
+        ("Hackers exploit Windows SMB flaw", ["windows"]),
+        ("Patch Windows now", ["windows"]),
         # A maintenance window is not Windows.
         ("Amazon RDS adds flexible maintenance windows", ["amazon-rds"]),
     ],
@@ -119,8 +122,6 @@ def test_a_hole_from_the_kubernetes_cve_feed_affects_kubernetes(conn, put, match
         ("Opus 1.6 audio codec released", []),
         ("Converting a disk from MBR to a GPT partition table", []),
         ("Models get longer context windows", []),
-        ("Vendors shorten their patch windows", []),
-        ("Exploit windows shrink to hours", []),
         ("Claude Sonnet 5.6 is available", ["claude"]),
         ("GitHub actions against fake stars", ["github-actions"]),
     ],

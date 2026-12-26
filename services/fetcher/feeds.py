@@ -221,7 +221,9 @@ def drop_background_cves(
         date = entry.date
         if date is None or date > now + timedelta(hours=1):
             date = first_seen.get(entry.key, now)
-        entry.cves = [cve for cve in entry.cves if int(cve.split("-")[1]) >= date.year]
+        # The year three months back: in January the holes of last year are still new.
+        limit = date.year - (date.month <= 3)
+        entry.cves = [cve for cve in entry.cves if int(cve.split("-")[1]) >= limit]
 
 
 def parse(body: bytes) -> list[Entry]:

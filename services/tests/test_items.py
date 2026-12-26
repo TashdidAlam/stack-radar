@@ -319,3 +319,17 @@ def test_without_a_date_the_year_first_seen_counts(conn, sources, feed_server, k
     conn.execute("UPDATE items SET first_seen_at = '2025-06-01'")
     read(conn, known_tools)
     assert conn.execute("SELECT cves FROM items").fetchone()["cves"] == ["CVE-2025-1974"]
+
+
+def test_a_release_post_in_january_keeps_the_holes_of_the_year_before(known_tools):
+    text = DEEP + " Also CVE-2024-55555 and CVE-2026-55555."
+    post = {
+        "title": RELEASE,
+        "link": "https://example.com/post",
+        "description": text,
+        "pubDate": "Sat, 10 Jan 2026 12:00:00 GMT",
+    }
+    entries = feeds.parse(rss(post))
+    feeds.drop_background_cves(entries, known_tools, {})
+    # CVE-2024 and older are background in January 2026, those of 2025 are not.
+    assert entries[0].cves == ["CVE-2025-1974", "CVE-2026-55555"]
