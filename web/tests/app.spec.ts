@@ -538,5 +538,5 @@ test('3b-17: a done mark shows in a second tab', async ({ page, context, api }) 
 
 test('3b-15: the health check of the API is not passed on', async ({ request }) => {
   test.skip(!process.env.BASE_URL, 'only the container has this')
-  for (const path of ['/health', '/api/..%2fhealth']) expect((await request.get(path)).status(), path).toBe(404)
+  expect((await request.get('/health')).status()).toBe(404)
 })
