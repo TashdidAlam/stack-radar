@@ -1,0 +1,211 @@
+"""Turn the bytes of a feed into items: plain text and http links only."""
+
+import hashlib
+import html
+import re
+import unicodedata
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
+from html.parser import HTMLParser
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+import httpx
+from defusedxml import ElementTree
+
+from common.download import Failure
+
+MAX_HEADLINE = 300
+MAX_SNIPPET = 200
+MAX_MARKUP = 500_000  # characters of one field that are cleaned
+MAX_CVES = 1000
+BLOCK_TAGS = {"address", "article", "blockquote", "br", "dd", "div", "dt", "h1", "h2", "h3",
+              "h4", "h5", "h6", "hr", "li", "ol", "p", "pre", "section", "table", "td", "th",
+              "tr", "ul"}  # fmt: skip
+FORMATTING = re.compile(
+    r"</?(?:a|b|br|code|div|em|font|h[1-6]|i|li|mark|p|small|span|strong|sub|sup|u|ul)"
+    r"(?:\s[^<>]*)?/?>",
+    re.IGNORECASE,
+)
+# Characters that take no space but are not in the Unicode classes below.
+INVISIBLE = {0x115F, 0x1160, 0x2800, 0x3164, 0xFFA0, *range(0xFE00, 0xFE10)}
+CVE = re.compile(r"(?<![A-Za-z0-9])CVE-([0-9]{4})-([0-9]{4,19})(?![0-9])", re.IGNORECASE)
+DASHES = str.maketrans(dict.fromkeys("‐‑‒–—−", "-"))
+
+
+@dataclass
+class Entry:
+    key: str
+    headline: str
+    snippet: str
+    url: str
+    date: datetime | None
+    cves: list[str]
+    shown_cves: list[str]
+
+
+class _Text(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+        self.hidden = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script", "style"):
+            self.hidden += 1
+        elif tag in BLOCK_TAGS:
+            self.parts.append(" ")
+
+    def handle_endtag(self, tag):
+        if tag in ("script", "style"):
+            self.hidden = max(0, self.hidden - 1)
+        elif tag in BLOCK_TAGS:
+            self.parts.append(" ")
+
+    def handle_data(self, data):
+        if not self.hidden:
+            self.parts.append(data)
+
+
+def strip_markup(text: str) -> str:
+    parser = _Text()
+    parser.feed(text[:MAX_MARKUP])
+    parser.close()
+    return "".join(parser.parts)
+
+
+def plain(text: str, limit: int) -> str:
+    """Rule 3: no formatting, control or invisible characters, and not too long."""
+    text = FORMATTING.sub("", text)
+    kept = []
+    for char in text:
+        if char.isspace():
+            kept.append(" ")
+        elif unicodedata.category(char)[0] != "C" and ord(char) not in INVISIBLE:
+            kept.append(char)
+    text = " ".join("".join(kept).split())
+    if len(text) > limit:
+        text = text[: limit - 1].rstrip() + "…"
+    return text
+
+
+def find_cves(*texts: str) -> list[str]:
+    found = set()
+    for text in texts:
+        for year, number in CVE.findall(text.translate(DASHES)):
+            found.add(f"CVE-{year}-{number}")
+    return sorted(found)[:MAX_CVES]
+
+
+def clean_url(link: str) -> str | None:
+    """An http or https link without utm_ parameters, or None."""
+    link = link.strip()
+    if not link or len(link) > 2000 or any(c.isspace() or not c.isprintable() for c in link):
+        return None
+    try:
+        parts = urlsplit(link)
+        if parts.scheme.lower() not in ("http", "https") or not parts.hostname:
+            return None
+        query = parts.query
+        if "utm_" in query.lower():
+            pairs = parse_qsl(query, keep_blank_values=True)
+            query = urlencode([p for p in pairs if not p[0].lower().startswith("utm_")])
+        return str(httpx.URL(urlunsplit(parts._replace(query=query))))
+    except (ValueError, httpx.InvalidURL):
+        return None
+
+
+def parse_date(text: str) -> datetime | None:
+    text = text.strip()
+    for read in (datetime.fromisoformat, parsedate_to_datetime):
+        try:
+            value = read(text)
+            if value.tzinfo is None:
+                value = value.replace(tzinfo=UTC)
+            value = value.astimezone(UTC)
+        except (ValueError, TypeError, OverflowError):
+            continue
+        return value if 1990 <= value.year <= 2100 else None
+    return None
+
+
+def _name(element) -> str:
+    return element.tag.rsplit("}", 1)[-1].lower()
+
+
+def _text(element) -> str:
+    """The text of one field. XHTML children are read as text, with spaces between blocks."""
+    for child in element.iter():
+        if child is not element and _name(child) in BLOCK_TAGS:
+            child.text = " " + (child.text or "")
+            child.tail = " " + (child.tail or "")
+    try:
+        return "".join(element.itertext())
+    except RecursionError:
+        return ""
+
+
+def _entry(element) -> Entry | None:
+    fields: dict[str, str] = {}
+    link = ""
+    texts = []
+    for child in element:
+        name = _name(child)
+        if name == "link":
+            # Atom has the address in href, RSS as text.
+            if child.get("href") is not None:
+                if child.get("rel", "alternate") == "alternate":
+                    link = link or child.get("href")
+            else:
+                link = link or (child.text or "")
+            continue
+        value = _text(child)
+        fields.setdefault(name, value)
+        if name not in ("guid", "id"):
+            texts.append(value)
+
+    headline = plain(html.unescape(fields.get("title", "")), MAX_HEADLINE)
+    url = clean_url(link)
+    if not headline or not url:
+        return None
+    body = fields.get("description") or fields.get("summary") or ""
+    body = body or fields.get("encoded") or fields.get("content") or ""
+    snippet = plain(strip_markup(body), MAX_SNIPPET)
+
+    feed_id = (fields.get("guid") or fields.get("id") or "").strip().replace("\x00", "")
+    if feed_id:
+        if len(feed_id) > 500:
+            feed_id = hashlib.sha256(feed_id.encode()).hexdigest()
+        key = f"id:{feed_id}"
+    else:
+        key = f"link:{url.split('#', 1)[0]}"
+
+    date = None
+    for name in ("pubdate", "published", "date", "updated"):
+        if fields.get(name, "").strip():
+            date = parse_date(fields[name])
+            break
+
+    cves = find_cves(*texts, *(strip_markup(t) for t in texts if "<" in t))
+    return Entry(key, headline, snippet, url, date, cves, find_cves(headline, snippet))
+
+
+def parse(body: bytes) -> list[Entry]:
+    """The usable items of an RSS or Atom feed. Raises Failure."""
+    try:
+        root = ElementTree.fromstring(body)
+    except Exception as error:  # not XML, or XML with entities
+        raise Failure("unreadable", f"{type(error).__name__}: {error}") from error
+    if _name(root) == "rss":
+        elements = [e for channel in root for e in channel if _name(e) == "item"]
+    elif _name(root) == "feed":
+        elements = [e for e in root if _name(e) == "entry"]
+    else:
+        raise Failure("unreadable", f"not a feed: <{_name(root)[:50]}>")
+    if not elements:
+        raise Failure("empty")
+    entries = {}
+    for element in elements:
+        if entry := _entry(element):
+            entries.setdefault(entry.key, entry)
+    return list(entries.values())

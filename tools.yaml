@@ -1,0 +1,180 @@
+# The known tools (rules 7 to 12 of docs/spec.md).
+#
+#   id         never change it, browsers save it
+#   name       counts as a whole word, upper and lower case don't matter
+#   spellings  other names that count the same way
+#   not        phrases whose text does not count for this tool
+#   ambiguous  the name is also a normal word: see rule 8
+#   eol        product name at endoflife.date; without it versions don't matter
+
+- id: aws
+  name: AWS
+  spellings: [Amazon Web Services]
+- id: amazon-ec2
+  name: Amazon EC2
+  spellings: [EC2]
+- id: amazon-eks
+  name: Amazon EKS
+  spellings: [EKS, Amazon Elastic Kubernetes Service, Elastic Kubernetes Service]
+  eol: amazon-eks
+- id: amazon-rds
+  name: Amazon RDS
+  spellings: [RDS]
+  not: [Windows RDS]
+- id: amazon-s3
+  name: Amazon S3
+  spellings: [S3, AWS S3]
+- id: aws-lambda
+  name: AWS Lambda
+  spellings: [Lambda function, Lambda functions]
+  eol: aws-lambda
+- id: azure
+  name: Azure
+  spellings: [Microsoft Azure]
+- id: azure-kubernetes-service
+  name: Azure Kubernetes Service
+  spellings: [AKS]
+  eol: azure-kubernetes-service
+- id: google-cloud
+  name: Google Cloud
+  spellings: [GCP, Google Cloud Platform]
+- id: kubernetes
+  name: Kubernetes
+  spellings: [K8s, kubectl, kubelet, kube-apiserver]
+  eol: kubernetes
+- id: docker
+  name: Docker
+  spellings: [Docker Engine, Docker Desktop, Docker Hub]
+  eol: docker-engine
+- id: containerd
+  name: containerd
+  eol: containerd
+- id: helm
+  name: Helm
+  ambiguous: true
+  spellings: [Helm chart, Helm charts]
+  not: [at the helm, take the helm, takes the helm, took the helm]
+- id: argo-cd
+  name: Argo CD
+  spellings: [ArgoCD]
+  eol: argo-cd
+- id: terraform
+  name: Terraform
+  eol: terraform
+- id: nginx
+  name: NGINX
+  eol: nginx
+- id: prometheus
+  name: Prometheus
+  eol: prometheus
+- id: grafana
+  name: Grafana
+  eol: grafana
+- id: github
+  name: GitHub
+- id: github-actions
+  name: GitHub Actions
+- id: gitlab
+  name: GitLab
+  eol: gitlab
+- id: jenkins
+  name: Jenkins
+  eol: jenkins
+- id: linux
+  name: Linux
+  eol: linux
+- id: ubuntu
+  name: Ubuntu
+  eol: ubuntu
+- id: debian
+  name: Debian
+  eol: debian
+- id: windows
+  name: Windows
+  spellings: [Windows Server]
+  not: [windows of opportunity]
+  eol: windows
+- id: macos
+  name: macOS
+  spellings: [Mac OS X]
+  eol: macos
+- id: python
+  name: Python
+  not: [Monty Python]
+  eol: python
+- id: nodejs
+  name: Node.js
+  spellings: [NodeJS]
+  eol: nodejs
+- id: go
+  name: Go
+  ambiguous: true
+  spellings:
+    - Golang
+    - Go compiler
+    - Go programming language
+    - Go language
+    - Go module
+    - Go modules
+    - Go toolchain
+  not: [Go to, Go-to]
+  eol: go
+- id: java
+  name: Java
+  spellings: [OpenJDK, JDK]
+  eol: oracle-jdk
+- id: rust
+  name: Rust
+  ambiguous: true
+  spellings:
+    - Rust compiler
+    - Rust programming language
+    - Rust language
+    - Rust crate
+    - Rust crates
+    - rustc
+  eol: rust
+- id: php
+  name: PHP
+  eol: php
+- id: react
+  name: React
+  ambiguous: true
+  spellings: [React.js, ReactJS, React Native, React Server Components]
+  not: [React to]
+  eol: react
+- id: postgresql
+  name: PostgreSQL
+  spellings: [Postgres]
+  eol: postgresql
+- id: mysql
+  name: MySQL
+  eol: mysql
+- id: redis
+  name: Redis
+  eol: redis
+- id: mongodb
+  name: MongoDB
+  eol: mongodb
+- id: databricks
+  name: Databricks
+- id: openssl
+  name: OpenSSL
+  eol: openssl
+- id: chrome
+  name: Chrome
+  spellings: [Google Chrome]
+  eol: chrome
+- id: openai
+  name: OpenAI
+  spellings: [ChatGPT]
+- id: claude
+  name: Claude
+  spellings: [Claude Code]
+  not: [Jean-Claude]
+- id: gemini
+  name: Gemini
+  not: [Project Gemini]
+- id: hugging-face
+  name: Hugging Face
+  spellings: [HuggingFace]

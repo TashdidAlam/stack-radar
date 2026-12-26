@@ -1,0 +1,52 @@
+"""Take one pending item from the queue and match it."""
+
+import logging
+
+import psycopg
+
+from common.tools import Tool, find
+from matcher import grouping
+
+log = logging.getLogger("matcher")
+
+
+def _match(conn: psycopg.Connection, item: dict, known: list[Tool]) -> None:
+    item["tools"] = find(known, item["headline"], item["snippet"], bool(item["shown_cves"]))
+    item["words"] = grouping.words(item["headline"])
+    item["numbers"] = grouping.numbers(item["headline"])
+    story = grouping.place(conn, item, known)
+    conn.execute(
+        """UPDATE items SET tools = %s, words = %s, numbers = %s, story_id = %s,
+               pending_since = NULL
+           WHERE id = %s""",
+        [item["tools"], item["words"], item["numbers"], story, item["id"]],
+    )
+    if item["cves"]:
+        conn.execute(
+            "INSERT INTO cve_facts (cve) SELECT unnest(%s::text[]) ON CONFLICT DO NOTHING",
+            [item["cves"]],
+        )
+
+
+def process_one(conn: psycopg.Connection, known: list[Tool]) -> bool:
+    """False if no item was free. The row stays locked until the work is committed,
+    so another copy skips it, and gets it if this one dies."""
+    with conn.transaction():
+        item = conn.execute(
+            """SELECT * FROM items WHERE pending_since IS NOT NULL AND retry_at <= now()
+               ORDER BY retry_at, id LIMIT 1 FOR UPDATE SKIP LOCKED"""
+        ).fetchone()
+        if item is None:
+            return False
+        try:
+            with conn.transaction():
+                _match(conn, item, known)
+        except Exception:
+            if conn.broken:
+                raise
+            log.exception("cannot match item from %s: %s", item["source_id"], item["url"])
+            conn.execute(
+                "UPDATE items SET retry_at = now() + interval '1 minute' WHERE id = %s",
+                [item["id"]],
+            )
+    return True
