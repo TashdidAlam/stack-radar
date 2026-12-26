@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import type { Story, Tool } from './api'
 import { Label, Legend, Out, Unknown, go } from './parts'
+import { backToNews } from './place'
 import { canSave, change, type Saved } from './saved'
 import {
   TOPICS, cap, count, date, itemTime, level, list, percent, storyTime, supportClass, supportDate, supportLabel, supportRows,
@@ -92,7 +93,7 @@ export function Tools({ tools, chosen, setSaved }: Choice & { setSaved: (saved: 
 }
 
 export function StoryScreen({ story: s, tools, chosen }: Choice & { story: Story | undefined }) {
-  const back = <a className="back" href={go('news')}>Back to the news</a>
+  const back = <a className="back" href={go('news')} onClick={backToNews}>Back to the news</a>
   if (!s) {
     return (
       <>

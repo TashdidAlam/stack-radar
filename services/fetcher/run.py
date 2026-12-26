@@ -86,7 +86,11 @@ def read_feed(feed: dict, tools: list[Tool]) -> None:
                 return
             entries = feeds.parse(answer.body)
             if feed["topic"] != "security":
-                feeds.drop_background_cves(entries, tools)
+                seen = conn.execute(
+                    "SELECT feed_key, first_seen_at FROM items WHERE source_id = %s", [feed["id"]]
+                )
+                first_seen = {row["feed_key"]: row["first_seen_at"] for row in seen}
+                feeds.drop_background_cves(entries, tools, first_seen)
             # "ok" and the new items become visible together (rule 29).
             with conn.transaction():
                 changed = store(conn, feed["id"], feed["topic"], entries)

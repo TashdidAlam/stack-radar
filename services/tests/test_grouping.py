@@ -1,6 +1,8 @@
 """3a-8: which items are one story (rules 13 to 17)."""
 
 import itertools
+import json
+from pathlib import Path
 
 import pytest
 
@@ -303,3 +305,18 @@ def test_close_real_headlines_stay_apart(put, stories, first, second):
 def test_words_for_a_hole_count_as_one():
     for word in ("bug", "hole", "vulnerability", "flaw"):
         assert grouping.words(f"Router {word}") == ["flaw", "router"]
+
+
+def test_of_all_real_headlines_only_the_smb_pair_is_similar():
+    rows = json.loads(Path(__file__).with_name("headlines.json").read_text(encoding="utf-8"))
+    smb = {
+        "Microsoft shares mitigations for unpatched Windows SMB flaw",
+        "Apply mitigations now for this unpatched Windows SMB bug",
+    }
+    headlines = {row["headline"] for row in rows} | smb
+    similar = [
+        {a, b}
+        for a, b in itertools.combinations(sorted(headlines), 2)
+        if grouping.similarity(grouping.words(a), grouping.words(b))
+    ]
+    assert similar == [smb]

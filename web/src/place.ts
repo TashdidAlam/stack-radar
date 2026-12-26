@@ -26,12 +26,23 @@ function here(): Place {
 history.scrollRestoration = 'manual'
 let current = entry()
 let before: Place | undefined
+/** Where the news was left last, and whether the reader asked to go back there. */
+let news: Place | undefined
+let asked = false
 // Added before React listens, so the old screen is still there to be measured.
-addEventListener('hashchange', () => {
-  places.set(current, here())
+addEventListener('hashchange', event => {
+  const left = here()
+  places.set(current, left)
+  if (!/^#\/(tools|story|support)\b/.test(new URL(event.oldURL).hash)) news = left
   current = entry()
-  before = places.get(current)
+  before = asked ? news : places.get(current)
+  asked = false
 })
+
+/** For the page's own link back to the news. With a modifier key it opens elsewhere, and this page stays. */
+export function backToNews(click: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean }) {
+  asked = !(click.ctrlKey || click.metaKey || click.shiftKey || click.altKey)
+}
 
 /** True if the reader was on this screen before: scrolls back there and sets the focus. */
 export function returning(heading: HTMLElement | null): boolean {

@@ -13,6 +13,10 @@ KEYS = {"id", "name", "spellings", "not", "ambiguous", "eol"}
 FEED_TOOLS = {"kubernetes-cve": "kubernetes"}
 
 
+# Feeds write a hyphen in many ways: "GPT‑6" must match "GPT-6".
+DASHES = str.maketrans(dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2015\u2212", "-"))
+
+
 class ToolFileError(ValueError):
     """tools.yaml has a mistake. The message names the entry."""
 
@@ -91,6 +95,7 @@ def _name_counts(tool: Tool, text: str, match: re.Match, names_cve: bool) -> boo
 
 
 def _find_in(tools: list[Tool], text: str, names_cve: bool) -> set[str]:
+    text = text.translate(DASHES)
     found = []  # (start, end, tool id)
     for tool in tools:
         matches = [
@@ -132,6 +137,7 @@ RELEASE = re.compile(r"\s+v?\d+\.\d+(?!\.?\w)")
 
 def names_release(tools: list[Tool], headline: str) -> bool:
     """Does the headline name a tool with a minor or major version?"""
+    headline = headline.translate(DASHES)
     return any(
         RELEASE.match(headline, match.end())
         and (not tool.ambiguous or match.group() == tool.name or pattern != tool.name_pattern)

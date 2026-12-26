@@ -275,3 +275,47 @@ def test_a_release_post_that_shows_a_hole_keeps_its_holes(
     read(conn, known_tools)
     (story,) = stories()
     assert [c["id"] for c in story["cves"]] == ["CVE-2025-1974"]
+
+
+@pytest.mark.parametrize(
+    "headline",
+    [
+        "Kubernetes 1.38 clusters are vulnerable to takeover, upgrade today",
+        "Linux 7.1 kernels open to root takeover",
+        "Kubernetes v1.38 fixes actively abused RCE",
+        "PostgreSQL 18.7, 17.12 and 16.16 released",  # for PostgreSQL these are patch releases
+    ],
+)
+def test_a_warning_is_not_taken_for_a_release_post(
+    conn, sources, feed_server, known_tools, stories, headline
+):
+    sources.feeds("a")
+    cve = f"CVE-{datetime.now(UTC).year}-55555"
+    body = "x" * 250 + f" Upgrade now, this fixes {cve}."
+    post = {"title": headline, "link": "https://example.com/post", "description": body}
+    feed_server.routes["/a"] = (200, {}, rss(post))
+    read(conn, known_tools)
+    (story,) = stories()
+    assert [c["id"] for c in story["cves"]] == [cve]
+
+
+def test_a_release_post_keeps_the_holes_of_its_year(
+    conn, sources, feed_server, known_tools, stories
+):
+    sources.feeds("a")
+    new = f"CVE-{datetime.now(UTC).year}-55555"
+    post = {"title": RELEASE, "link": "https://example.com/post", "description": DEEP + " " + new}
+    feed_server.routes["/a"] = (200, {}, rss(post))
+    read(conn, known_tools)
+    (story,) = stories()
+    assert [c["id"] for c in story["cves"]] == [new]
+
+
+def test_without_a_date_the_year_first_seen_counts(conn, sources, feed_server, known_tools):
+    sources.feeds("a")
+    post = {"title": RELEASE, "link": "https://example.com/post", "description": DEEP}
+    feed_server.routes["/a"] = (200, {}, rss(post))
+    read(conn, known_tools)
+    conn.execute("UPDATE items SET first_seen_at = '2025-06-01'")
+    read(conn, known_tools)
+    assert conn.execute("SELECT cves FROM items").fetchone()["cves"] == ["CVE-2025-1974"]

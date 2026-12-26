@@ -5,7 +5,7 @@ import html
 import re
 import unicodedata
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -14,7 +14,7 @@ import httpx
 from defusedxml import ElementTree
 
 from common.download import Failure
-from common.tools import Tool, names_release
+from common.tools import DASHES, Tool, names_release
 
 MAX_HEADLINE = 300
 MAX_SNIPPET = 200
@@ -31,11 +31,11 @@ FORMATTING = re.compile(
 # Characters that take no space but are not in the Unicode classes below.
 INVISIBLE = {0x115F, 0x1160, 0x2800, 0x3164, 0xFFA0, *range(0xFE00, 0xFE10)}
 CVE = re.compile(r"(?<![A-Za-z0-9])CVE-([0-9]{4})-([0-9]{4,19})(?![0-9])", re.IGNORECASE)
-DASHES = str.maketrans(dict.fromkeys("‐‑‒–—−", "-"))
 # With one of these a post is read as a warning, not as a release post.
 WARNING = re.compile(
-    r"\b(flaws?|bugs?|holes?|vulnerabilit(y|ies)|exploit(s|ed)?|attack(s|ed|ers?)?"
-    r"|zero-days?|hack(s|ed|ers?)?|security (fix(es)?|updates?|releases?|patch(es)?))\b",
+    r"\b(flaws?|bugs?|holes?|vulnerab\w*|exploit\w*|attack\w*|zero-days?|hack\w*|rce"
+    r"|take-?overs?|malware|backdoor\w*|compromis\w*|advisor(y|ies)"
+    r"|security (fix(es)?|updates?|releases?|patch(es)?))\b",
     re.IGNORECASE,
 )
 
@@ -205,18 +205,23 @@ def _entry(element) -> Entry | None:
     return Entry(key, headline, snippet, url, date, cves, find_cves(headline, snippet))
 
 
-def drop_background_cves(entries: list[Entry], tools: list[Tool]) -> None:
+def drop_background_cves(
+    entries: list[Entry], tools: list[Tool], first_seen: dict[str, datetime]
+) -> None:
     """Rule 6: a release post names old holes further down. They are not taken.
 
-    Call it only for feeds that are not security feeds.
+    Call it only for feeds that are not security feeds. `first_seen` has the time
+    of the stored items by key, for those without a usable date.
     """
+    now = datetime.now(UTC)
     for entry in entries:
-        if (
-            not entry.shown_cves
-            and names_release(tools, entry.headline)
-            and not WARNING.search(f"{entry.headline} {entry.snippet}")
-        ):
-            entry.cves = []
+        warning = f"{entry.headline} {entry.snippet}".translate(DASHES)
+        if entry.shown_cves or not names_release(tools, entry.headline) or WARNING.search(warning):
+            continue
+        date = entry.date
+        if date is None or date > now + timedelta(hours=1):
+            date = first_seen.get(entry.key, now)
+        entry.cves = [cve for cve in entry.cves if int(cve.split("-")[1]) >= date.year]
 
 
 def parse(body: bytes) -> list[Entry]:

@@ -65,7 +65,7 @@ test.describe('the main path', () => {
       'Attackers use this now', 'High risk', 'Urgency unknown', 'Lower risk',
     ])
     await expect(card(page, NGINX).locator('.facts')).toHaveText(/use it: yes.*9\.8 critical.*attack: 90%/)
-    await expect(h1(page)).toHaveText('Act today: a story that names NGINX also names a hole that attackers use')
+    await expect(h1(page)).toHaveText('Act today: a story linked to NGINX also names a hole that attackers use')
     await expect(affects(page)).not.toContainText('Jenkins')
     // Above the news list.
     const [top, list] = await Promise.all([affects(page).boundingBox(), latest(page).boundingBox()])

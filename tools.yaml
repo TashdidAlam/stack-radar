@@ -93,7 +93,7 @@
 - id: windows
   name: Windows
   spellings: [Windows Server]
-  not: [windows of opportunity, maintenance windows, context windows]
+  not: [windows of opportunity, maintenance windows, context windows, patch windows, exploit windows]
   eol: windows
 - id: macos
   name: macOS

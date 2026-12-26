@@ -94,7 +94,6 @@ def releases(product: str) -> list[dict]:
 
 def main() -> None:
     server = FeedServer(("0.0.0.0", 8000))
-    server.routes["/ready"] = (200,)
     for name, items in FEEDS.items():
         server.routes[f"/feed/{name}"] = (200, {"Content-Type": "application/rss+xml"}, rss(*items))
     listed = [{"cveID": cve, "dateAdded": TODAY.isoformat()} for cve in LISTED]
@@ -110,6 +109,8 @@ def main() -> None:
         for product in (tool["eol"] for tool in yaml.safe_load(file) if "eol" in tool):
             body = json.dumps(releases(product)).encode()
             server.routes[f"/eol/{product}.json"] = (200, {}, body)
+    # Last, so that the health check passes only when every route is there.
+    server.routes["/ready"] = (200,)
     threading.Event().wait()
 
 

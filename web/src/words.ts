@@ -164,14 +164,14 @@ export function answer(input: {
     return { cls: '', title: 'Choose your tools to see what affects you', text: 'Until then, this page only shows the latest news.', choose: true }
   }
   const [exploited, high, unknown] = [at(0), at(1), at(2)]
-  // Rule 31: we only know that a story names the tool, not that the hole is in it.
+  // Rule 31: we only know that a story is linked to the tool, not that the hole is in it.
   if (exploited.length) {
     const one = exploited.length === 1
     return {
       cls: 'l1',
       title: one
-        ? `Act today: a story that names ${names(exploited)} also names a hole that attackers use`
-        : `Act today: stories that name ${names(exploited)} also name holes that attackers use`,
+        ? `Act today: a story linked to ${names(exploited)} also names a hole that attackers use`
+        : `Act today: stories linked to ${names(exploited)} also name holes that attackers use`,
       text: text(
         one
           ? 'Read the story to see if you are affected. The hole may be in another product, or not in your version.'
@@ -190,8 +190,8 @@ export function answer(input: {
     return {
       cls: 'l2',
       title: one
-        ? `Check today: a story that names ${names(high)} also names a high-risk hole`
-        : `Check today: stories that name ${names(high)} also name high-risk holes`,
+        ? `Check today: a story linked to ${names(high)} also names a high-risk hole`
+        : `Check today: stories linked to ${names(high)} also name high-risk holes`,
       text: text(attacked, others(high.length), supportLine),
     }
   }
@@ -201,8 +201,8 @@ export function answer(input: {
       // Security news without a CVE is of this level too, so no hole is claimed.
       title:
         unknown.length === 1
-          ? `Have a look: a story names ${names(unknown)}, and its urgency is unknown`
-          : `Have a look: stories name ${names(unknown)}, and their urgency is unknown`,
+          ? `Have a look: a story is linked to ${names(unknown)}, and its urgency is unknown`
+          : `Have a look: stories are linked to ${names(unknown)}, and their urgency is unknown`,
       text: text("Facts are missing. That doesn't mean it is harmless.", others(unknown.length), supportLine),
     }
   }

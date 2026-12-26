@@ -556,12 +556,12 @@ test('3b-13: the back button returns to the place in the news list', async ({ pa
 
 // Step 4: an iPhone hole that OpenAI helped find was announced as a hole in OpenAI.
 const SENTENCES = [
-  ['exploited', 1, 'Act today: a story that names Kubernetes also names a hole that attackers use', 'Read the story to see if you are affected. The hole may be in another product, or not in your version.'],
-  ['exploited', 2, 'Act today: stories that name Kubernetes also name holes that attackers use', 'Read the stories to see if you are affected. The holes may be in other products, or not in your version.'],
-  ['high', 1, 'Check today: a story that names Kubernetes also names a high-risk hole', 'It is not on the list of known attacks of CISA.'],
-  ['high', 2, 'Check today: stories that name Kubernetes also name high-risk holes', 'They are not on the list of known attacks of CISA.'],
-  ['unknown', 1, 'Have a look: a story names Kubernetes, and its urgency is unknown', "Facts are missing. That doesn't mean it is harmless."],
-  ['unknown', 2, 'Have a look: stories name Kubernetes, and their urgency is unknown', "Facts are missing. That doesn't mean it is harmless."],
+  ['exploited', 1, 'Act today: a story linked to Kubernetes also names a hole that attackers use', 'Read the story to see if you are affected. The hole may be in another product, or not in your version.'],
+  ['exploited', 2, 'Act today: stories linked to Kubernetes also name holes that attackers use', 'Read the stories to see if you are affected. The holes may be in other products, or not in your version.'],
+  ['high', 1, 'Check today: a story linked to Kubernetes also names a high-risk hole', 'It is not on the list of known attacks of CISA.'],
+  ['high', 2, 'Check today: stories linked to Kubernetes also name high-risk holes', 'They are not on the list of known attacks of CISA.'],
+  ['unknown', 1, 'Have a look: a story is linked to Kubernetes, and its urgency is unknown', "Facts are missing. That doesn't mean it is harmless."],
+  ['unknown', 2, 'Have a look: stories are linked to Kubernetes, and their urgency is unknown', "Facts are missing. That doesn't mean it is harmless."],
 ] as const
 for (const [urgency, n, title, text] of SENTENCES) {
   test(`rule 31: the top says no more than we know, ${n} of level ${urgency}`, async ({ page, context, api }) => {
@@ -599,4 +599,48 @@ test('3b-13: Back and Forward by keyboard keep the place and the focus', async (
   await page.getByRole('link', { name: 'News', exact: true }).click()
   await expect(h1(page)).toBeFocused()
   expect(await page.evaluate(() => scrollY)).toBe(0)
+})
+
+// Step 4: the page's own way back still threw the reader to the top.
+test('3b-13: "Back to the news" returns to the place in the news list', async ({ page, api }) => {
+  api.answers.stories = Array.from({ length: 50 }, (_, i) => story(`Plain ${i}`, 'news', [], { hours: 1 + i / 10 }))
+  await page.goto('/')
+  const details = latest(page).locator('article').nth(40).getByRole('link', { name: /^Details/ })
+  await details.scrollIntoViewIfNeeded()
+  await details.click()
+  await page.getByRole('link', { name: 'Back to the news' }).click()
+  await expect(latest(page).locator('article')).toHaveCount(50)
+  await expect(details).toBeInViewport()
+})
+
+test('3b-13: "Back to the news" by keyboard keeps the focus; other links start at the top', async ({ page, api }) => {
+  api.answers.stories = Array.from({ length: 50 }, (_, i) => story(`Plain ${i}`, 'news', [], { hours: 1 + i / 10 }))
+  await page.goto('/')
+  const details = latest(page).locator('article').nth(40).getByRole('link', { name: /^Details/ })
+  const back = page.getByRole('link', { name: 'Back to the news' })
+  const news = page.getByRole('link', { name: 'News', exact: true })
+  const atTop = async () => {
+    await expect(h1(page)).toBeFocused()
+    expect(await page.evaluate(() => scrollY)).toBe(0)
+  }
+
+  await details.focus()
+  await page.keyboard.press('Enter')
+  await back.press('Enter')
+  await expect(details).toBeFocused()
+  await expect(details).toBeInViewport()
+
+  // Opened in another tab, it must not change what the next link does.
+  await page.keyboard.press('Enter')
+  await back.click({ modifiers: ['ControlOrMeta'] })
+  await news.click()
+  await atTop()
+
+  // A story that was opened by its address has no place to return to.
+  await details.click()
+  const address = page.url()
+  await page.goto('about:blank')
+  await page.goto(address)
+  await back.click()
+  await atTop()
 })
