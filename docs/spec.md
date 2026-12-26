@@ -67,7 +67,7 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 | 4 | `lower` | all three facts are known, none fits above | Lower risk |
 | 5 | `news` | no CVE and not a security story | (no label) |
 
-22. "Affects you" is ordered by level, then newest first. The news list is ordered newest first.
+22. "Affects you" is ordered by level, then newest first. Stories of the levels 1 to 4 are always all shown. Of the level `news` only the first 5 are shown, and a button shows the rest. The news list is ordered newest first.
 23. When a fact changes, the level of the story changes with it, without a new item.
 
 ### Support dates
@@ -92,9 +92,12 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 
 ### Reader
 
-30. The chosen tools and versions stay in the browser. No request carries them. The web app loads all stories of the last 14 days in one answer and picks out the reader's own.
+30. The chosen tools and versions, and which stories are done, stay in the browser. No request carries them. The web app loads all stories of the last 14 days in one answer and picks out the reader's own.
 31. "Affects you" stands above the news list. The topic filter changes only the news list, so it can't hide something urgent.
 32. "Nothing affects your tools" is never said alone if a news source failed or was not read yet, an item is pending, or the news is out of date. The page says which of these it is in the same place, for example "12 new items are still being checked".
+33. A story in "Affects you" can be marked as **done**, and the mark can be taken back. A done story moves to a closed group "Done" at the end of "Affects you", with the number of stories in it. It doesn't count for the sentence at the top of the page. It stays in the news list, marked as done.
+34. A done story comes back by itself if its level is more urgent than when it was marked, or if it names a CVE that it didn't name then. A new article alone doesn't bring it back. A mark is deleted once the story is missing from a successful answer of `/api/stories`.
+35. If all stories that affect the reader are done, the page says that, not "Nothing affects your tools". Rule 32 holds here too.
 
 ## Acceptance criteria
 
@@ -141,8 +144,8 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 
 - **3b-1** The news list can be filtered by security, AI and cloud. A click on a headline opens the original site in a new tab. (R1)
 - **3b-2** Tools can be chosen and removed, with a version where the tool has versions. The choice is there after a reload, and a change shows in a second open tab. (R2)
-- **3b-3** While choosing tools and reading all pages, no request holds a tool ID, a tool name or a version in its address, headers or body. A test checks all requests. (R2)
-- **3b-4** "Affects you" holds exactly the stories of the chosen tools, ordered by rule 22. The news list shows 50 stories, and a button shows 50 more. With 10,000 stories the page still reacts to a click within 1 second. (R3, D2)
+- **3b-3** While choosing tools and reading all pages, no request holds a tool ID, a tool name, a version or a done mark in its address, headers or body. A test checks all requests. (R2)
+- **3b-4** "Affects you" holds exactly the stories of the chosen tools, ordered and shortened by rule 22. With 60 stories of the level `news` and 3 urgent ones, it shows the 3 and 5 of the 60 until the button is used. The news list shows 50 stories, and a button shows 50 more. With 10,000 stories the page still reacts to a click within 1 second. (R3, D2)
 - **3b-5** A story with a CVE shows severity, likelihood in percent, and if attackers use it. Every missing value reads "unknown". (R4, D5)
 - **3b-6** One card per story, with every source by name and a link to each article. (R5)
 - **3b-7** The support page lists the chosen versions by rules 24 and 25. `ended` and `ends_soon` also show on the news page. A tool with versions but none chosen asks for one. (R6)
@@ -155,11 +158,12 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 - **3b-14** The look follows the prototype, and 2-7 holds for the real pages.
 - **3b-15** The container serves the built files as a non-root user and passes `/api/` to the `api` service. Type check, tests and the production build pass.
 - **3b-16** Once 3a is merged, this step adds `web` to `docker-compose.yml`. Port 8080 of `web` is the only port open on the laptop.
+- **3b-17** Rules 33 to 35 hold, also after a reload. Tests include: a done `exploited` story no longer sets the sentence at the top; a done story that goes from `unknown` to `high` comes back, and one that goes from `high` to `lower` doesn't; a new CVE brings it back, a new article alone doesn't; all stories done while a source failed names the failed source. The prototype doesn't show this part or the button of rule 22; both use its existing styles, and 2-7 holds for them. (R3)
 
 ### Step 4: Break it
 
 - **4-1** `docker compose up --build` on a fresh clone starts all services, the web app included. The portal opens at `http://localhost:8080` with real news at most 5 minutes after the containers run. (D1)
-- **4-2** Browser tests cover: choose tools, see them first in the right order, filter, open a story, support dates, reload. They run with one command against the local feed server. (R1 to R6, D2)
+- **4-2** Browser tests cover: choose tools, see them first in the right order, mark a story as done, filter, open a story, support dates, reload. They run with one command against the local feed server. (R1 to R6, D2)
 - **4-3** Headline test: 100 real headlines, labelled by hand before the matching runs. At least 50 name a tool from `tools.yaml`. Only the headline is given to the matching. At least 90 get exactly the right set of tools. Every miss is listed. The file holds headlines, links and labels only. (D3)
 - **4-4** 10,000 different made-up items, at least 2,000 of them sent twice, three copies of `matcher`, one killed on the way. A count in the database shows 10,000 items, each once, each with one story, and an empty queue. The items form clear groups as in 3a-16, and the story count is the expected one. (D4)
 - **4-5** With each fact source off in turn, no page shows a CVE as harmless or "Lower risk" because of it. (D5)

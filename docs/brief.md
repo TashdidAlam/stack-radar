@@ -9,8 +9,8 @@ This file holds the decisions of the owner. The agents write `docs/spec.md` and 
 ## What a reader can do
 
 1. Read the latest news, filtered by security, AI and cloud. Each headline opens the original site.
-2. Choose the tools they use, with a version where it matters. The choice stays in their browser.
-3. See first what affects these tools, with the most urgent on top.
+2. Choose the tools they use, with a version where it matters. The choice stays in their browser, and so do the stories marked as done.
+3. See first what affects these tools, with the most urgent on top. Plain news doesn't push the rest of the page away, and a story can be marked as done.
 4. See for each security hole: how severe it is, how likely an attack is, and if attackers already use it.
 5. See one card per story, with links to all sites that wrote about it.
 6. See which of their versions soon lose support.
