@@ -62,7 +62,7 @@ def store(conn: psycopg.Connection, source: str, topic: str, entries: list) -> i
         return cursor.rowcount
 
 
-def read_feed(feed: dict) -> None:
+def read_feed(feed: dict, tools: list[Tool]) -> None:
     with db.connect() as conn:
         # Taking the turn and checking the 30 minutes is one statement (rule 26).
         claim = conn.execute(
@@ -85,6 +85,12 @@ def read_feed(feed: dict) -> None:
                 log.info("%s: not changed", feed["id"])
                 return
             entries = feeds.parse(answer.body)
+            if feed["topic"] != "security":
+                seen = conn.execute(
+                    "SELECT feed_key, first_seen_at FROM items WHERE source_id = %s", [feed["id"]]
+                )
+                first_seen = {row["feed_key"]: row["first_seen_at"] for row in seen}
+                feeds.drop_background_cves(entries, tools, first_seen)
             # "ok" and the new items become visible together (rule 29).
             with conn.transaction():
                 changed = store(conn, feed["id"], feed["topic"], entries)
@@ -109,7 +115,7 @@ def run_once(tools: list[Tool]) -> None:
     with db.connect() as conn:
         db.prepare(conn, sources)
     with ThreadPoolExecutor(PARALLEL) as pool:
-        jobs = [pool.submit(read_feed, feed) for feed in sources["news"]]
+        jobs = [pool.submit(read_feed, feed, tools) for feed in sources["news"]]
         jobs.append(pool.submit(support.update, tools, sources["endoflife"]))
     for job in jobs:
         job.result()

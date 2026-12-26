@@ -20,11 +20,11 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 
 ### Topics
 
-6. An item has the topic of its feed: `security`, `ai` or `cloud`. An item with a CVE is also `security`. A story has all topics of its items. CVE numbers are searched in the headline and in the whole text the feed sends for the item, before the snippet is cut. Only the numbers are kept, not the text. The linked page is never read.
+6. An item has the topic of its feed: `security`, `ai` or `cloud`. An item with a CVE is also `security`. A story has all topics of its items. CVE numbers are searched in the headline and in the whole text the feed sends for the item, before the snippet is cut. Only the numbers are kept, not the text. The linked page is never read. In a **release post**, a number further down is not taken if its year is earlier than the year three months before the time of the item, because such an old hole is background. That is an item of a feed that is not a security feed, whose headline names a tool followed by a version such as 1.38 or v1.38 (not 1.38.1), and whose headline and kept snippet name no CVE and none of the words flaw, bug, hole, vulnerable or vulnerability, exploit, exploiting or exploitation, attack or attacking, zero-day, hack or hacking, RCE, takeover, malware, backdoor, compromised, advisory, security fix, security update, security release, security patch, in any of their forms.
 
 ### When a story affects a tool
 
-7. A story affects a tool if the headline or the kept snippet of one of its items names it. Names and other spellings come from `tools.yaml`. Only whole words count; upper and lower case don't matter.
+7. A story affects a tool if the headline or the kept snippet of one of its items names it. Names and other spellings come from `tools.yaml`. Only whole words count; upper and lower case don't matter, and every kind of dash counts as "-". Every item of the Kubernetes CVE Feed affects Kubernetes too, also when it names only a part of it.
 8. **A name that is also a normal word** (Go, Rust, React, Helm) is marked in `tools.yaml`. It counts only in three cases: with this exact capital letter and a version number right after it ("Go 1.26"); with this exact capital letter in an item that names a CVE number in its headline or kept snippet; inside a longer spelling from `tools.yaml` ("Go compiler", "Golang"). "React to" and "Go to" are "must not match" phrases (rule 9).
 9. Text covered by one of the tool's "must not match" phrases doesn't count. The same name elsewhere in the text still does.
 10. The longest name wins: "GitHub Actions" is GitHub Actions, not GitHub as well.
@@ -38,7 +38,7 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
     - the items come from different sources, and their times are at most 48 hours apart
     - they don't name different sets of CVEs (one of them may name none)
     - they name the same tools, and the same numbers appear in both headlines
-    - without case, punctuation and filler words ("the", "a", "of" ...), the headlines share at least 4 words, and these are at least 60% of all different words in both
+    - without case, punctuation and filler words ("the", "a", "of", "now" ...), and with "bug", "hole" and "vulnerability" counted as "flaw" (the plurals as "flaws"), the headlines share at least 4 words, and these are at least 60% of all different words in both
 15. By headline, an item must fit every item already in the story. If several stories fit, it joins the one with the most similar headline. In unclear cases the result can depend on which item came first. In clear cases (all items of a group fit each other and no other group) it can't, also with several copies of `matcher`.
 16. Everything else stays apart. Two cards are better than one wrong card.
 17. A card shows the headline and snippet of its earliest item, and links to all items, the earliest first.
@@ -49,7 +49,7 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 |---|---|---|---|
 | Attackers use it | CISA | yes, no, unknown | every 6 hours |
 | Likelihood | EPSS | chance of an attack in the next 30 days, in percent, or unknown | every day |
-| Severity | NVD | score and word, or unknown | every 7 days; every 6 hours while unknown |
+| Severity | NVD | score and word, or unknown | every 7 days; every 6 hours while NVD answers without a score; after 10 minutes if it did not answer |
 
 18. Severity words by score: critical from 9.0, high from 7.0, medium from 4.0, low from 0.1, none at 0.0. If there are several scores, NVD's own come first, and others count only if NVD has none. Among those left, the newest CVSS version counts.
 19. **A missing fact is "unknown".** This includes: no score yet, a CVE that NVD doesn't know or has rejected, a source that didn't answer. If a source stops answering, the last known value stays.
@@ -93,7 +93,7 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 ### Reader
 
 30. The chosen tools and versions, and which stories are done, stay in the browser. No request carries them. The web app loads all stories of the last 14 days in one answer and picks out the reader's own.
-31. "Affects you" stands above the news list. The topic filter changes only the news list, so it can't hide something urgent.
+31. "Affects you" stands above the news list. The topic filter changes only the news list, so it can't hide something urgent. The sentence at the top says no more than we know: a story is linked to the reader's tool (rule 7) and, for `exploited` and `high`, also names such a security hole. It never says that the hole is in that tool.
 32. "Nothing affects your tools" is never said alone if a news source failed or was not read yet, an item is pending, or the news is out of date. The page says which of these it is in the same place, for example "12 new items are still being checked".
 33. A story in "Affects you" can be marked as **done**, and the mark can be taken back. A done story moves to a closed group "Done" at the end of "Affects you", with the number of stories in it. It doesn't count for the sentence at the top of the page. It stays in the news list, marked as done.
 34. A done story comes back by itself if its level is more urgent than when it was marked, or if it names a CVE that it didn't name then. A new article alone doesn't bring it back. A mark is deleted once the story is missing from a successful answer of `/api/stories`.

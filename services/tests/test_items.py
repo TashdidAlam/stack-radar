@@ -3,6 +3,7 @@
 from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
 
+import pytest
 from conftest import as_json, nvd
 from feedserver import rss
 
@@ -226,3 +227,109 @@ def test_every_cve_is_kept(conn, sources, feed_server, known_tools, stories):
     read(conn, known_tools)
     (story,) = stories()
     assert {c["id"] for c in story["cves"]} == set(cves)
+
+
+# Rule 6: release posts. The headlines are real, the texts are made up.
+
+RELEASE = "Kubernetes v1.38: The Lotus of the Heart"
+DEEP = "x" * 250 + " This also ends the story of CVE-2025-1974."
+
+
+@pytest.mark.parametrize(
+    ("headline", "topic", "kept"),
+    [
+        (RELEASE, "cloud", []),
+        (RELEASE, "security", ["CVE-2025-1974"]),  # a security feed
+        ("Kubernetes v1.38.1 is out", "cloud", ["CVE-2025-1974"]),  # a patch release
+        ("Flaw in Kubernetes 1.38 lets pods out", "cloud", ["CVE-2025-1974"]),  # a warning
+        ("A look back at Kubernetes", "cloud", ["CVE-2025-1974"]),  # no version
+    ],
+)
+def test_old_holes_in_a_release_post(
+    conn, sources, feed_server, known_tools, stories, headline, topic, kept
+):
+    sources.feeds("a")
+    sources["news"][0]["topic"] = topic
+    sources.save()
+    post = {"title": headline, "link": "https://example.com/post", "description": DEEP}
+    feed_server.routes["/a"] = (200, {}, rss(post))
+    read(conn, known_tools)
+    (story,) = stories()
+    assert [c["id"] for c in story["cves"]] == kept
+    if not kept:
+        assert story["urgency"] == "news"
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"title": RELEASE + " CVE-2025-1974"},
+        {"title": RELEASE, "description": "Fixes CVE-2025-1974."},
+    ],
+)
+def test_a_release_post_that_shows_a_hole_keeps_its_holes(
+    conn, sources, feed_server, known_tools, stories, fields
+):
+    sources.feeds("a")
+    feed_server.routes["/a"] = (200, {}, rss({"link": "https://example.com/post", **fields}))
+    read(conn, known_tools)
+    (story,) = stories()
+    assert [c["id"] for c in story["cves"]] == ["CVE-2025-1974"]
+
+
+@pytest.mark.parametrize(
+    "headline",
+    [
+        "Kubernetes 1.38 clusters are vulnerable to takeover, upgrade today",
+        "Linux 7.1 kernels open to root takeover",
+        "Kubernetes v1.38 fixes actively abused RCE",
+        "PostgreSQL 18.7, 17.12 and 16.16 released",  # for PostgreSQL these are patch releases
+    ],
+)
+def test_a_warning_is_not_taken_for_a_release_post(
+    conn, sources, feed_server, known_tools, stories, headline
+):
+    sources.feeds("a")
+    cve = f"CVE-{datetime.now(UTC).year}-55555"
+    body = "x" * 250 + f" Upgrade now, this fixes {cve}."
+    post = {"title": headline, "link": "https://example.com/post", "description": body}
+    feed_server.routes["/a"] = (200, {}, rss(post))
+    read(conn, known_tools)
+    (story,) = stories()
+    assert [c["id"] for c in story["cves"]] == [cve]
+
+
+def test_a_release_post_keeps_the_holes_of_its_year(
+    conn, sources, feed_server, known_tools, stories
+):
+    sources.feeds("a")
+    new = f"CVE-{datetime.now(UTC).year}-55555"
+    post = {"title": RELEASE, "link": "https://example.com/post", "description": DEEP + " " + new}
+    feed_server.routes["/a"] = (200, {}, rss(post))
+    read(conn, known_tools)
+    (story,) = stories()
+    assert [c["id"] for c in story["cves"]] == [new]
+
+
+def test_without_a_date_the_year_first_seen_counts(conn, sources, feed_server, known_tools):
+    sources.feeds("a")
+    post = {"title": RELEASE, "link": "https://example.com/post", "description": DEEP}
+    feed_server.routes["/a"] = (200, {}, rss(post))
+    read(conn, known_tools)
+    conn.execute("UPDATE items SET first_seen_at = '2025-06-01'")
+    read(conn, known_tools)
+    assert conn.execute("SELECT cves FROM items").fetchone()["cves"] == ["CVE-2025-1974"]
+
+
+def test_a_release_post_in_january_keeps_the_holes_of_the_year_before(known_tools):
+    text = DEEP + " Also CVE-2024-55555 and CVE-2026-55555."
+    post = {
+        "title": RELEASE,
+        "link": "https://example.com/post",
+        "description": text,
+        "pubDate": "Sat, 10 Jan 2026 12:00:00 GMT",
+    }
+    entries = feeds.parse(rss(post))
+    feeds.drop_background_cves(entries, known_tools, {})
+    # CVE-2024 and older are background in January 2026, those of 2025 are not.
+    assert entries[0].cves == ["CVE-2025-1974", "CVE-2026-55555"]

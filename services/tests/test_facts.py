@@ -132,6 +132,13 @@ def test_an_unknown_score_is_asked_again_after_6_hours(conn, feed_server, story)
     assert timedelta(hours=5) < row["wait"] <= timedelta(hours=6)
 
 
+def test_an_nvd_error_is_asked_again_after_10_minutes(conn, feed_server, story):
+    feed_server.routes["/nvd"] = (500, {}, b"")
+    update(conn)
+    row = conn.execute("SELECT nvd_next - now() AS wait FROM cve_facts").fetchone()
+    assert timedelta(minutes=9) < row["wait"] <= timedelta(minutes=10)
+
+
 @pytest.mark.parametrize("status", [403, 429])
 def test_too_many_requests(conn, feed_server, story, status):
     feed_server.routes["/nvd"] = (status, {}, b"")

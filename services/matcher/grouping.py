@@ -12,18 +12,27 @@ MIN_SHARED_WORDS = 4
 MIN_SHARE = 0.6
 FILLER = frozenset(
     "a an and are as at be been by for from has have in into is it its of on or over "
-    "than that the their this to was were will with".split()
+    "now than that the their this to was were will with".split()
 )
+# Words that headlines use for the same thing: a security hole.
+SAME = {
+    "bug": "flaw",
+    "hole": "flaw",
+    "vulnerability": "flaw",
+    "bugs": "flaws",
+    "holes": "flaws",
+    "vulnerabilities": "flaws",
+}
 CVE = re.compile(r"cve-([0-9]{4})-([0-9]{4,})")
 WORD = re.compile(r"[0-9]+(?:\.[0-9]+)+|[^\W_]+")
 NUMBER = re.compile(r"[0-9]+(?:\.[0-9]+)*")
 
 
 def words(headline: str) -> list[str]:
-    """The headline without case, punctuation and filler words."""
+    """The headline without case, punctuation and filler words, the words of SAME as one."""
     text = headline.casefold().replace("’", "").replace("'", "")
     text = CVE.sub(r" cve\1x\2 ", text)  # a CVE number is one word
-    return sorted(set(WORD.findall(text)) - FILLER)
+    return sorted({SAME.get(word, word) for word in WORD.findall(text)} - FILLER)
 
 
 def numbers(headline: str) -> list[str]:
@@ -54,7 +63,8 @@ def _fit(item: dict, other: dict, known: list[Tool]) -> float:
     share = similarity(item["words"], words(other["headline"]))
     if not share or item["numbers"] != numbers(other["headline"]):
         return 0.0
-    if item["tools"] != find(known, other["headline"], other["snippet"], bool(theirs)):
+    named = find(known, other["headline"], other["snippet"], bool(theirs), other["source_id"])
+    if item["tools"] != named:
         return 0.0
     return share
 

@@ -1,0 +1,12 @@
+# The sources of the running portal in the browser tests (rule 28). feeds.py serves
+# them all but "gone", which is a source that disappeared.
+news:
+  - {id: harbour, name: Harbour Wire, topic: security, url: "http://feeds:8000/feed/harbour"}
+  - {id: ledger, name: Patch Ledger, topic: security, url: "http://feeds:8000/feed/ledger"}
+  - {id: almanac, name: Cloud Almanac, topic: cloud, url: "http://feeds:8000/feed/almanac"}
+  - {id: models, name: Model Notes, topic: ai, url: "http://feeds:8000/feed/models"}
+  - {id: gone, name: Gone Gazette, topic: cloud, url: "http://feeds:8000/feed/gone"}
+cisa: "http://feeds:8000/cisa"
+epss: "http://feeds:8000/epss?cve={cve}"
+nvd: "http://feeds:8000/nvd?cveId={cve}"
+endoflife: "http://feeds:8000/eol/{product}.json"

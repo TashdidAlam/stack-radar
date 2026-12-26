@@ -5,6 +5,8 @@ const url = process.env.BASE_URL
 
 export default defineConfig({
   testDir: 'tests',
+  // tests/portal needs the whole running portal, see tests/portal/compose.yml.
+  testIgnore: 'portal/**',
   outputDir: 'node_modules/.test-results',
   fullyParallel: true,
   reporter: 'list',

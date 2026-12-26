@@ -164,25 +164,45 @@ export function answer(input: {
     return { cls: '', title: 'Choose your tools to see what affects you', text: 'Until then, this page only shows the latest news.', choose: true }
   }
   const [exploited, high, unknown] = [at(0), at(1), at(2)]
+  // Rule 31: we only know that a story is linked to the tool, not that the hole is in it.
   if (exploited.length) {
+    const one = exploited.length === 1
     return {
       cls: 'l1',
-      title: `Act today: attackers use ${exploited.length === 1 ? 'a hole' : 'holes'} in ${names(exploited)}`,
-      text: text('Check if your version is affected. Stack Radar shows news for every version.', others(exploited.length), supportLine),
+      title: one
+        ? `Act today: a story linked to ${names(exploited)} also names a hole that attackers use`
+        : `Act today: stories linked to ${names(exploited)} also name holes that attackers use`,
+      text: text(
+        one
+          ? 'Read the story to see if you are affected. The hole may be in another product, or not in your version.'
+          : 'Read the stories to see if you are affected. The holes may be in other products, or not in your version.',
+        others(exploited.length),
+        supportLine,
+      ),
     }
   }
   if (high.length) {
     const unsure = high.some(s => s.cves.some(c => c.exploited === 'unknown'))
+    const one = high.length === 1
+    const attacked = unsure
+      ? `It is unknown if attackers already use ${one ? 'it' : 'them'}.`
+      : `${one ? 'It is' : 'They are'} not on the list of known attacks of CISA.`
     return {
       cls: 'l2',
-      title: `Check today: high risk in ${names(high)}`,
-      text: text(unsure ? 'It is unknown if attackers already use it.' : 'It is not on the list of known attacks of CISA.', others(high.length), supportLine),
+      title: one
+        ? `Check today: a story linked to ${names(high)} also names a high-risk hole`
+        : `Check today: stories linked to ${names(high)} also name high-risk holes`,
+      text: text(attacked, others(high.length), supportLine),
     }
   }
   if (unknown.length) {
     return {
       cls: 'l3',
-      title: `Have a look: urgency unknown for ${names(unknown)}`,
+      // Security news without a CVE is of this level too, so no hole is claimed.
+      title:
+        unknown.length === 1
+          ? `Have a look: a story is linked to ${names(unknown)}, and its urgency is unknown`
+          : `Have a look: stories are linked to ${names(unknown)}, and their urgency is unknown`,
       text: text("Facts are missing. That doesn't mean it is harmless.", others(unknown.length), supportLine),
     }
   }

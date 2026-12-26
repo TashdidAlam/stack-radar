@@ -74,6 +74,7 @@
   name: GitHub
 - id: github-actions
   name: GitHub Actions
+  spellings: [GitHub Action]
 - id: gitlab
   name: GitLab
   eol: gitlab
@@ -92,7 +93,7 @@
 - id: windows
   name: Windows
   spellings: [Windows Server]
-  not: [windows of opportunity]
+  not: [windows of opportunity, maintenance windows, context windows]
   eol: windows
 - id: macos
   name: macOS
@@ -167,10 +168,13 @@
   eol: chrome
 - id: openai
   name: OpenAI
-  spellings: [ChatGPT]
+  # "GPT" alone is also a kind of partition table.
+  spellings: [ChatGPT, Codex, GPT-4, GPT-4o, GPT-5, GPT-6, GPT-Live]
+  not: [Codex Alimentarius]
 - id: claude
   name: Claude
-  spellings: [Claude Code]
+  # "Opus" alone is also an audio codec, "Sonnet" a poem.
+  spellings: [Claude Code, Sonnet and Opus, Opus and Sonnet, Opus 4, Opus 5, Sonnet 4, Sonnet 5]
   not: [Jean-Claude]
 - id: gemini
   name: Gemini

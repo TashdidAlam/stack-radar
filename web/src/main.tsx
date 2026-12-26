@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { load, type Data, type Status } from './api'
 import { News, type View } from './news'
 import { go } from './parts'
+import { returning } from './place'
 import { change, prune, read, watch } from './saved'
 import { StoryScreen, SupportScreen, Tools } from './screens'
 import './style.css'
@@ -77,14 +78,16 @@ function App() {
     }
   }, [refresh])
 
-  // A new screen: start at its top, with the focus on its heading.
+  // A new screen starts at its top, with the focus on its heading. Back and forward return to the old place.
   const last = useRef(hash)
   useLayoutEffect(() => {
     if (last.current === hash) return
     last.current = hash
+    const h1 = document.querySelector<HTMLElement>('h1')
+    if (returning(h1)) return
     scrollTo(0, 0)
     const version = screen === 'tools' && id ? document.getElementById(`v-${id}`) : null
-    ;(version ?? document.querySelector('h1'))?.focus()
+    ;(version ?? h1)?.focus()
   }, [hash, screen, id])
 
   useEffect(() => {
