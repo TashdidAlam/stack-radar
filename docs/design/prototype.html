@@ -240,63 +240,64 @@ details > :last-child { padding-bottom: var(--space-4); }
 
 <script>
 'use strict';
-/* ---------- Example data, all made up, in the form of docs/api.yaml ---------- */
+/* ---------- Example data, all made up, with the fields of docs/api.yaml. Only the story IDs are shorter. ---------- */
 const NOW = new Date(2026, 11, 26, 8, 52);
-const ago = (h, m = 0) => new Date(NOW - (h * 60 + m) * 6e4);
-const hole = (n, exploited, score, chance, since = null) => ({
-  id: 'CVE-2026-99' + n, url: 'https://nvd.example/CVE-2026-99' + n,
-  exploited, exploited_since: since, cvss_score: score, attack_probability: chance });
-const item = (source_name, headline, seen, snippet = '', dated = true) => ({
-  source_name, headline, snippet, published_at: dated ? seen : null, first_seen_at: seen,
-  url: 'https://' + source_name.toLowerCase().replace(/ /g, '-') + '.example/' + headline.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40) });
+const ago = (h, m = 0) => new Date(NOW - (h * 60 + m) * 6e4).toISOString();
+const slug = t => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40);
+const hole = (n, urgency, exploited, severity, cvss_score, attack_probability, exploited_since = null) => ({
+  id: 'CVE-2026-99' + n, url: 'https://nvd.example/CVE-2026-99' + n, urgency, exploited, exploited_since, severity, cvss_score, attack_probability });
+const item = (source_name, headline, published_at, snippet = '', first_seen_at = published_at) => ({
+  source_id: slug(source_name), source_name, headline, snippet, published_at, first_seen_at,
+  url: `https://${slug(source_name)}.example/${slug(headline)}` });
 
 const STORIES = [
-  { id: 's1', topics: ['security'], tools: ['nginx'],
-    cves: [hole('00101', 'yes', 9.8, 0.94, new Date(2026, 11, 25)), hole('00102', 'no', 7.5, 0.08), hole('00103', 'no', null, null)],
+  { id: 's1', urgency: 'exploited', latest_at: ago(0, 47), topics: ['security'], tools: ['nginx'],
+    cves: [hole('00101', 'exploited', 'yes', 'critical', 9.8, 0.94, '2026-12-25'), hole('00102', 'high', 'no', 'high', 7.5, 0.08), hole('00103', 'unknown', 'no', 'unknown', null, null)],
     items: [
       item('Harbour Wire', 'Attackers take over NGINX servers through a hole in HTTP/3', ago(16, 40), 'A made-up flaw lets a stranger run code with one request. An update is out since Thursday. Servers without HTTP/3 are not affected.'),
       item('Patch Ledger', 'NGINX fixes three holes, one is under attack', ago(9, 5)),
       item('Cloud Almanac', 'Update NGINX now: what the HTTP/3 hole means for load balancers', ago(0, 47))] },
-  { id: 's2', topics: ['security', 'cloud'], tools: ['kubernetes'], cves: [hole('00210', 'no', 8.8, 0.14)],
+  { id: 's2', urgency: 'high', latest_at: ago(2, 12), topics: ['security', 'cloud'], tools: ['kubernetes'], cves: [hole('00210', 'high', 'no', 'high', 8.8, 0.14)],
     items: [
-      item('Patch Ledger', 'Kubernetes hole lets a pod read secrets of its neighbours', ago(3, 20), 'Clusters that mount shared volumes should update to the newest patch release. No attack is known so far.'),
+      item('Patch Ledger', 'Kubernetes hole lets a pod read secrets of its neighbours', ago(3, 20), 'Clusters that mount shared volumes should update to the newest patch release. The fix needs a restart of every node.'),
       item('Runtime Review', 'Shared volumes in Kubernetes leak secrets', ago(2, 12))] },
-  { id: 's3', topics: ['security'], tools: ['github-actions'], cves: [hole('00333', 'no', null, null)],
+  { id: 's3', urgency: 'unknown', latest_at: ago(1, 32), topics: ['security'], tools: ['github-actions'], cves: [hole('00333', 'unknown', 'no', 'unknown', null, null)],
     items: [item('Harbour Wire', 'GitHub Actions runner may leak tokens into public logs', ago(1, 32), 'The report is new. There is no score yet, and the maker has not answered.')] },
-  { id: 's4', topics: ['security'], tools: ['postgresql'], cves: [hole('00404', 'no', 4.3, 0.002)],
+  { id: 's4', urgency: 'lower', latest_at: ago(21, 15), topics: ['security'], tools: ['postgresql'], cves: [hole('00404', 'lower', 'no', 'medium', 4.3, 0.002)],
     items: [item('Patch Ledger', 'PostgreSQL closes a small hole in its statistics view', ago(21, 15), 'A user with an account could see the names of tables they may not read.')] },
-  { id: 's5', topics: ['cloud'], tools: ['kubernetes', 'docker'], cves: [],
+  { id: 's5', urgency: 'news', latest_at: ago(26), topics: ['cloud'], tools: ['kubernetes', 'docker'], cves: [],
     items: [item('Cloud Almanac', 'How a small team moved 40 services from Docker on one server to Kubernetes', ago(26), 'What it cost, what broke, and what they would not do again.')] },
-  { id: 's6', topics: ['security'], tools: ['grafana'], cves: [],
-    items: [item('Night Shift Security', 'Grafana dashboards of a shipping company were open to everyone', ago(0, 55), 'It is not clear how long the data could be read.', false)] },
-  { id: 's7', topics: ['ai'], tools: [], cves: [],
+  { id: 's6', urgency: 'unknown', latest_at: ago(0, 55), topics: ['security'], tools: ['grafana'], cves: [],
+    items: [item('Night Shift Security', 'Grafana dashboards of a shipping company were open to everyone', null, 'It is not clear how long the data could be read.', ago(0, 55))] },
+  { id: 's7', urgency: 'news', latest_at: ago(0, 12), topics: ['ai'], tools: [], cves: [],
     items: [item('Model Gazette', 'Small language models catch up on code review, a made-up study says', ago(0, 25)), item('Runtime Review', 'Study: small models are good enough for code review', ago(0, 12))] },
-  { id: 's8', topics: ['cloud'], tools: [], cves: [], items: [item('Cloud Almanac', 'Three data centres in the north now run on waste heat in reverse', ago(1, 50))] },
-  { id: 's9', topics: ['ai', 'cloud'], tools: ['openai'], cves: [], items: [item('Model Gazette', 'OpenAI prices compared: when does a batch job pay off?', ago(2, 40))] },
-  { id: 's10', topics: ['security'], tools: ['jenkins'], cves: [hole('01010', 'no', 9.1, 0.03)], items: [item('Patch Ledger', 'Jenkins plugin accepts any password after an update', ago(4, 2))] },
-  { id: 's11', topics: ['security'], tools: ['chrome'], cves: [hole('01111', 'yes', 8.1, 0.61, new Date(2026, 11, 24))], items: [item('Night Shift Security', 'Chrome update closes a hole that attackers already use', ago(5, 30)), item('Harbour Wire', 'Restart Chrome today: a hole is under attack', ago(5, 10))] },
-  { id: 's12', topics: ['cloud'], tools: [], cves: [], items: [item('Runtime Review', 'Why <img onerror=alert(1)> still ends up in log viewers', ago(6, 5))] },
-  { id: 's13', topics: ['security'], tools: ['openssl'], cves: [hole('01313', 'no', 3.7, 0.001)], items: [item('Patch Ledger', 'OpenSSL corrects a rare rounding mistake in an old cipher', ago(7, 44))] },
-  { id: 's14', topics: ['ai'], tools: ['hugging-face'], cves: [], items: [item('Model Gazette', 'Hugging Face users publish a tiny model that reads old handwriting, trained on 12,000 letters that volunteers typed out over four winters, and the people who wrote the letters would probably be surprised', ago(10))] },
-  { id: 's15', topics: ['cloud'], tools: ['amazon-s3'], cves: [], items: [item('Cloud Almanac', 'Amazon S3 bills: five settings that people forget', ago(14, 20))] },
+  { id: 's8', urgency: 'news', latest_at: ago(20), topics: ['cloud'], tools: [], cves: [], items: [item('Cloud Almanac', 'Three data centres in the north now run on waste heat in reverse', ago(20), '', ago(1, 50))] },
+  { id: 's9', urgency: 'news', latest_at: ago(2, 40), topics: ['ai', 'cloud'], tools: ['openai'], cves: [], items: [item('Model Gazette', 'OpenAI prices compared: when does a batch job pay off?', ago(2, 40))] },
+  { id: 's10', urgency: 'high', latest_at: ago(4, 2), topics: ['security'], tools: ['jenkins'], cves: [hole('01010', 'high', 'no', 'critical', 9.1, 0.03)], items: [item('Patch Ledger', 'Jenkins plugin accepts any password after an update', ago(4, 2))] },
+  { id: 's11', urgency: 'exploited', latest_at: ago(5, 10), topics: ['security'], tools: ['chrome'], cves: [hole('01111', 'exploited', 'yes', 'high', 8.1, 0.61, '2026-12-24')], items: [item('Night Shift Security', 'Chrome update closes a hole that attackers already use', ago(5, 30)), item('Harbour Wire', 'Restart Chrome today: a hole is under attack', ago(5, 10))] },
+  { id: 's12', urgency: 'news', latest_at: ago(6, 5), topics: ['cloud'], tools: [], cves: [], items: [item('Runtime Review', 'Why <img onerror=alert(1)> still ends up in log viewers', ago(6, 5))] },
+  { id: 's13', urgency: 'lower', latest_at: ago(7, 44), topics: ['security'], tools: ['openssl'], cves: [hole('01313', 'lower', 'no', 'low', 3.7, 0.096)], items: [item('Patch Ledger', 'OpenSSL corrects a rare rounding mistake in an old cipher', ago(7, 44))] },
+  { id: 's14', urgency: 'news', latest_at: ago(10), topics: ['ai'], tools: ['hugging-face'], cves: [], items: [item('Model Gazette', 'Hugging Face users publish a tiny model that reads old handwriting, trained on 12,000 letters that volunteers typed out over four winters, and the people who wrote the letters would probably be surprised', ago(10))] },
+  { id: 's15', urgency: 'news', latest_at: ago(14, 20), topics: ['cloud'], tools: ['amazon-s3'], cves: [], items: [item('Cloud Almanac', 'Amazon S3 bills: five settings that people forget', ago(14, 20))] },
 ];
 /* Older news, so that the button for more has a job */
 ['Runtime Review', 'Cloud Almanac', 'Model Gazette'].forEach((source, s) =>
   ['test databases', 'nightly builds', 'log storage', 'on-call plans', 'code search', 'backup drills', 'spam filters', 'cost reports', 'chat helpers', 'speech tools', 'image search', 'status pages', 'edge caches', 'batch jobs', 'config files', 'access reviews'].forEach((what, i) =>
-    STORIES.push({ id: 'o' + s + '-' + i, topics: [s === 2 ? 'ai' : 'cloud'], tools: [], cves: [],
+    STORIES.push({ id: 'o' + s + '-' + i, urgency: 'news', latest_at: ago(30 + i * 15 + s * 4), topics: [s === 2 ? 'ai' : 'cloud'], tools: [], cves: [],
       items: [item(source, [`What we learned from a year of ${what}`, `A calmer way to run ${what}`, `Can a model take over ${what}?`][s], ago(30 + i * 15 + s * 4))] })));
+STORIES.sort((a, b) => a.latest_at < b.latest_at ? 1 : -1); /* the API sends the newest first */
 
-const V = (version, support, days) => ({ version, support, days_left: days ?? null });
+const V = (version, support, support_ends_on = null, days_left = null) => ({ version, support, support_ends_on, days_left });
 const VERSIONS = {
-  kubernetes: [V('1.35', 'supported', 420), V('1.34', 'supported', 300), V('1.33', 'supported', 180), V('1.32', 'ends_soon', 23)],
-  nginx: [V('1.31', 'supported', 520), V('1.30', 'supported', 158)],
-  nodejs: [V('26', 'supported', 850), V('24', 'supported', 490), V('20', 'ended', -240)],
-  postgresql: [V('18', 'supported', 1400), V('17', 'supported', 1050), V('13', 'ends_soon', 0)],
+  kubernetes: [V('1.35', 'supported', '2028-02-19', 420), V('1.34', 'supported', '2027-10-22', 300), V('1.33', 'supported', '2027-06-24', 180), V('1.32', 'ends_soon', '2027-01-18', 23)],
+  nginx: [V('1.31', 'supported', '2028-05-29', 520), V('1.30', 'supported', '2027-06-02', 158)],
+  nodejs: [V('26', 'supported', '2029-04-24', 850), V('24', 'supported', '2028-04-29', 490), V('20', 'ended', '2026-04-30', -240)],
+  postgresql: [V('18', 'supported', '2030-10-26', 1400), V('17', 'supported', '2029-11-10', 1050), V('13', 'ends_soon', '2026-12-26', 0)],
   docker: [V('29', 'supported'), V('27', 'ended')],
-  python: [V('3.14', 'supported', 1380), V('3.13', 'supported', 1010), V('3.10', 'ends_soon', 61)],
+  python: [V('3.14', 'supported', '2030-10-06', 1380), V('3.13', 'supported', '2029-10-01', 1010), V('3.10', 'ends_soon', '2027-02-25', 61)],
   jenkins: [V('2.541', 'supported'), V('2.426', 'ended')],
-  terraform: [V('1.15', 'supported'), V('1.14', 'supported', 210)],
-  mysql: [V('9.6', 'supported', 95), V('8.4', 'supported', 1950)],
+  terraform: [V('1.15', 'supported'), V('1.14', 'supported', '2027-07-24', 210)],
+  mysql: [V('9.6', 'supported', '2027-03-31', 95), V('8.4', 'supported', '2032-04-28', 1950)],
   mongodb: [],
 };
 const NO_VERSIONS = ['AWS', 'Amazon EC2', 'Amazon S3', 'AWS Lambda', 'Azure', 'Google Cloud', 'GitHub', 'GitHub Actions', 'Databricks', 'Chrome', 'OpenAI', 'Claude', 'Gemini', 'Hugging Face'];
@@ -304,20 +305,29 @@ const TOOLS = ['AWS', 'Amazon EC2', 'Amazon EKS', 'Amazon RDS', 'Amazon S3', 'AW
   .map(name => {
     const id = name.toLowerCase().replace(/\./g, '').replace(/ /g, '-');
     const has_versions = !NO_VERSIONS.includes(name);
-    return { id, name, has_versions, versions: has_versions ? VERSIONS[id] || [V('3', 'supported', 700), V('2', 'supported', 200)] : [] };
+    return { id, name, has_versions, versions: has_versions ? VERSIONS[id] || [V('3', 'supported', '2028-11-25', 700), V('2', 'supported', '2027-07-14', 200)] : [],
+      support_checked_at: has_versions && id !== 'mongodb' ? ago(3, 40) : null };
   }).sort((a, b) => a.name.localeCompare(b.name));
 const tool = id => TOOLS.find(t => t.id === id);
 
-const news = ['Cloud Almanac', 'Harbour Wire', 'Model Gazette', 'Night Shift Security', 'Patch Ledger', 'Runtime Review'];
-const facts = ['CISA', 'EPSS', 'NVD', 'endoflife.date'];
-const sourceList = (changes = {}) => [...news, ...facts].map(name => ({
-  name, kind: facts.includes(name) ? 'facts' : 'news', state: 'ok', failure: null, last_success_at: ago(0, 12), ...changes[name] }));
+const FEEDS = { 'Cloud Almanac': 'cloud', 'Harbour Wire': 'security', 'Model Gazette': 'ai', 'Night Shift Security': 'security', 'Patch Ledger': 'security', 'Runtime Review': 'cloud' };
+const news = Object.keys(FEEDS), facts = ['CISA', 'endoflife.date', 'EPSS', 'NVD'];
+const sourceList = (names = [], change = {}) => [...news, ...facts].map(name => ({
+  id: slug(name), name, kind: FEEDS[name] ? 'news' : 'facts', topic: FEEDS[name] || null, state: 'ok', failure: null,
+  last_success_at: ago(0, 12), last_attempt_at: ago(0, 12), ...(names.includes(name) ? change : {}) }));
+const failed = (failure, last_success_at) => ({ state: 'failed', failure, last_success_at });
+const waiting = { state: 'waiting', last_success_at: null, last_attempt_at: null };
 
 /* ---------- States ---------- */
 const EXAMPLE = { nginx: '1.30', kubernetes: '1.32', 'github-actions': '', postgresql: '17', nodejs: '20', docker: '29', python: '3.10', mongodb: '8', redis: '' };
 const CALM = { terraform: '1.14', mysql: '8.4' };
 const fresh = { last_update_at: ago(0, 12), pending_items: 0, oldest_pending_since: null, out_of_date: false, sources: sourceList() };
-const failedSource = { ...fresh, sources: sourceList({ 'Harbour Wire': { state: 'failed', failure: 'timeout', last_success_at: ago(5, 12) } }) };
+const failedSource = { ...fresh, sources: sourceList(['Harbour Wire'], failed('timeout', ago(5, 12))) };
+/* After 48 hours without CISA the API says "unknown" instead of "no" (rule 20) */
+const factsOff = {
+  stories: STORIES.map(s => ({ ...s, urgency: s.urgency === 'lower' ? 'unknown' : s.urgency,
+    cves: s.cves.map(c => c.exploited === 'no' ? { ...c, exploited: 'unknown', urgency: c.urgency === 'lower' ? 'unknown' : c.urgency } : c) })),
+  status: { ...fresh, sources: sourceList(['CISA', 'EPSS', 'NVD'], failed('http_error', ago(72))) } };
 const STATES = {
   'Reader': {
     act: ['Attackers use a hole in your tools', { tools: EXAMPLE }],
@@ -331,19 +341,20 @@ const STATES = {
   },
   'Nothing found, but not all checked': {
     failed: ['A source failed', { tools: CALM, status: failedSource }],
-    waiting: ['A source not read yet', { tools: CALM, status: { ...fresh, sources: sourceList({ 'Model Gazette': { state: 'waiting', last_success_at: null } }) } }],
+    waiting: ['A source not read yet', { tools: CALM, status: { ...fresh, sources: sourceList(['Model Gazette'], waiting) } }],
+    never: ['A source failed and was never read', { tools: CALM, status: { ...fresh, sources: sourceList(['Model Gazette'], failed('unreachable', null)) } }],
     pending: ['Items still being checked', { tools: CALM, status: { ...fresh, pending_items: 12, oldest_pending_since: ago(0, 11) } }],
-    old: ['News out of date: no feed read', { tools: CALM, status: { ...fresh, last_update_at: ago(5, 12), out_of_date: true, sources: sourceList(Object.fromEntries(news.map(n => [n, { state: 'failed', failure: 'unreachable', last_success_at: ago(5, 12) }]))) } }],
+    old: ['News out of date: no feed read', { tools: CALM, status: { ...fresh, last_update_at: ago(5, 12), out_of_date: true, sources: sourceList(news, failed('unreachable', ago(5, 12))) } }],
     stuck: ['News out of date: checking is stuck', { tools: CALM, status: { ...fresh, pending_items: 340, oldest_pending_since: ago(2, 30), out_of_date: true } }],
     nostatus: ['Status can\'t be loaded', { tools: CALM, status: null }],
   },
   'Something found, and not all checked': {
     mixed: ['Attack, a failed source, items being checked', { tools: EXAMPLE, status: { ...failedSource, pending_items: 1, oldest_pending_since: ago(0, 11) } }],
-    facts: ['Facts sources failed for 3 days', { tools: EXAMPLE, stories: STORIES.map(s => ({ ...s, cves: s.cves.map(c => c.exploited === 'no' ? { ...c, exploited: 'unknown' } : c) })),
-      status: { ...fresh, sources: sourceList(Object.fromEntries(['CISA', 'EPSS', 'NVD'].map(n => [n, { state: 'failed', failure: 'http_error', last_success_at: ago(72) }]))) } }],
+    facts: ['Facts sources failed for 3 days', { tools: EXAMPLE, ...factsOff }],
+    highfacts: ['High risk, attacks unknown', { tools: { kubernetes: '1.34' }, ...factsOff }],
   },
   'Page': {
-    first: ['First start, no news yet', { tools: CALM, stories: [], status: { ...fresh, last_update_at: null, out_of_date: true, sources: sourceList(Object.fromEntries([...news, ...facts].map(n => [n, { state: 'waiting', last_success_at: null }]))) } }],
+    first: ['First start, no news yet', { tools: CALM, stories: [], status: { ...fresh, last_update_at: null, out_of_date: true, sources: sourceList([...news, ...facts], waiting) } }],
     loading: ['Loading', { tools: EXAMPLE, phase: 'loading' }],
     error: ['Error', { tools: EXAMPLE, phase: 'error' }],
   },
@@ -354,54 +365,54 @@ let stateId, S, chosen, topic = 'all', shown = 50;
 function setState(id) {
   stateId = allStates[id] ? id : 'act';
   S = { status: fresh, stories: STORIES, phase: 'ready', storage: true, ...allStates[stateId][1] };
-  /* A source can't have news from after its last read */
-  if (S.status) S.stories = S.stories.map(s => ({ ...s, items: s.items.filter(i => i.first_seen_at <= S.status.sources.find(x => x.name === i.source_name).last_success_at) })).filter(s => s.items.length);
+  /* Only for the example: a source has no news from after its last read */
+  if (S.status) {
+    const readAt = Object.fromEntries(S.status.sources.map(x => [x.id, x.last_success_at || '']));
+    S.stories = S.stories.map(s => ({ ...s, items: s.items.filter(i => i.first_seen_at <= readAt[i.source_id]) })).filter(s => s.items.length)
+      .map(s => ({ ...s, latest_at: s.items.map(i => i.published_at || i.first_seen_at).sort().pop() })).sort((a, b) => a.latest_at < b.latest_at ? 1 : -1);
+  }
   chosen = { ...S.tools };
   topic = 'all'; shown = 50;
 }
 
-/* ---------- Rules of docs/spec.md ---------- */
+/* ---------- Order and words. Levels, times and support states come from the API ---------- */
 const LEVELS = ['exploited', 'high', 'unknown', 'lower', 'news'];
 const LABELS = ['Attackers use this now', 'High risk', 'Urgency unknown', 'Lower risk', ''];
-const holeLevel = c => c.exploited === 'yes' ? 0 : c.cvss_score >= 7 || c.attack_probability >= 0.1 ? 1
-  : c.exploited === 'unknown' || c.cvss_score === null || c.attack_probability === null ? 2 : 3;
-const levelOf = s => s.cves.length ? Math.min(...s.cves.map(holeLevel)) : s.topics.includes('security') ? 2 : 4;
-const newest = s => s.items.reduce((a, b) => a.first_seen_at > b.first_seen_at ? a : b);
-const byNew = (a, b) => newest(b).first_seen_at - newest(a).first_seen_at;
+const level = x => LEVELS.indexOf(x.urgency);
 const mine = s => s.tools.filter(t => t in chosen);
-const affecting = () => S.stories.filter(s => mine(s).length).sort((a, b) => levelOf(a) - levelOf(b) || byNew(a, b));
-const severityWord = n => n >= 9 ? 'critical' : n >= 7 ? 'high' : n >= 4 ? 'medium' : n > 0 ? 'low' : 'none';
+/* The stories arrive newest first, and sort() keeps that order within a level (rule 22) */
+const affecting = () => S.stories.filter(s => mine(s).length).sort((a, b) => level(a) - level(b));
 
+const lastRead = s => s.last_success_at ? `last read ${when(s.last_success_at)}` : 'never read';
+const trouble = s => s.state === 'waiting' ? `${s.name} was not read yet` : `${s.name} ${FAILURES[s.failure]}, ${lastRead(s)}`;
 const FAILURES = { unreachable: 'could not be reached', http_error: 'answered with an error', timeout: 'took too long to answer', too_large: 'sent too much data', too_many_redirects: 'redirected too often', blocked_address: 'led to an address that is not allowed', unreadable: 'sent something that can\'t be read', empty: 'sent an empty list' };
 
 const SUPPORT = ['ended', 'ends_soon', 'unknown', 'supported'];
 function supportRows() {
   return Object.entries(chosen).filter(([id, v]) => v && tool(id).has_versions).map(([id, version]) => {
     const found = tool(id).versions.find(v => v.version === version) || V(version, 'unknown');
-    const ends = found.days_left === null ? null : new Date(2026, 11, 26 + found.days_left);
-    return { ...found, name: tool(id).name, ends };
-  }).sort((a, b) => SUPPORT.indexOf(a.support) - SUPPORT.indexOf(b.support) || (a.ends ?? Infinity) - (b.ends ?? Infinity));
+    return { ...found, name: tool(id).name };
+  }).sort((a, b) => SUPPORT.indexOf(a.support) - SUPPORT.indexOf(b.support) || ((a.support_ends_on || '9999') < (b.support_ends_on || '9999') ? -1 : 1));
 }
 const supportLabel = r => ({
   ended: 'Support ended',
   ends_soon: r.days_left === 0 ? 'Support ends today' : `Support ends in ${count(r.days_left, 'day')}`,
   unknown: 'Support date unknown', supported: 'Supported' })[r.support];
 const supportClass = r => 'l' + (SUPPORT.indexOf(r.support) + 1);
-const supportDate = r => r.ends ? (r.support === 'ended' ? 'since ' : 'until ') + date(r.ends)
-  : ({ ended: 'date unknown', supported: 'no end date announced', unknown: 'no answer from endoflife.date for this version' })[r.support];
+const supportDate = r => r.support_ends_on ? { ended: 'last day was ', ends_soon: 'last day is ', supported: 'until ' }[r.support] + date(r.support_ends_on)
+  : ({ ended: 'date unknown', supported: 'no end date announced', unknown: 'no date from endoflife.date for this version' })[r.support];
 
 /* What was not checked (rule 32). An empty list means that everything was. */
 function gaps() {
   const st = S.status;
   if (!st) return ['We can\'t tell how fresh the news is, because the status could not be loaded.'];
-  const out = [], bad = state => st.sources.filter(s => s.kind === 'news' && s.state === state);
-  const tooOld = st.last_update_at && NOW - st.last_update_at > 3 * 36e5;
+  const feeds = st.sources.filter(s => s.kind === 'news'), out = [], bad = state => feeds.filter(s => s.state === state);
+  /* The server decides what is out of date. The clock of the browser can be wrong, so no "hours ago" here. */
   if (st.out_of_date) out.push(!st.last_update_at ? 'No news source was read yet.'
-    : tooOld ? `The news is out of date. The last update was ${when(st.last_update_at)}, ${hours(st.last_update_at)} ago.`
-    : `The news is out of date. New items have been waiting for ${hours(st.oldest_pending_since)}.`);
+    : `The news is out of date. The last update was ${when(st.last_update_at)}.${st.oldest_pending_since ? ` New items have been waiting since ${when(st.oldest_pending_since)}.` : ''}`);
   const failed = bad('failed'), waiting = bad('waiting');
-  if (failed.length === 1) out.push(`${failed[0].name} ${FAILURES[failed[0].failure]}. ${failed[0].last_success_at ? 'Last read ' + when(failed[0].last_success_at) : 'Never read'}.`);
-  if (failed.length > 1) out.push(`${failed.length} of ${count(news.length, 'news source')} could not be read: ${list(failed.map(s => s.name))}.`);
+  if (failed.length === 1) out.push(trouble(failed[0]) + '.');
+  if (failed.length > 1) out.push(`${failed.length} of ${count(feeds.length, 'news source')} could not be read: ${list(failed.map(s => s.name))}.`);
   if (waiting.length && st.last_update_at) out.push(`${list(waiting.map(s => s.name))} ${waiting.length === 1 ? 'was' : 'were'} not read yet.`);
   if (st.pending_items) out.push(`${count(st.pending_items, 'new item')} ${st.pending_items === 1 ? 'is' : 'are'} still being checked.`);
   return out;
@@ -411,7 +422,7 @@ function gaps() {
 function answer() {
   const found = affecting(), missing = gaps(), support = supportRows();
   const due = support.filter(r => r.support === 'ended' || r.support === 'ends_soon');
-  const at = n => found.filter(s => levelOf(s) === n);
+  const at = n => found.filter(s => level(s) === n);
   const names = stories => {
     const all = [...new Set(stories.flatMap(mine))].map(id => tool(id).name);
     return all.length > 3 ? all.slice(0, 2).join(', ') + ` and ${all.length - 2} more` : list(all);
@@ -421,49 +432,52 @@ function answer() {
   const others = n => found.length - n ? `${count(found.length - n, 'more story', 'more stories')} about your tools below.` : '';
   if (!Object.keys(chosen).length) return { cls: '', title: 'Choose your tools to see what affects you', text: ['Until then, this page only shows the latest news.'], choose: true };
   if (at(0).length) return { cls: 'l1', title: `Act today: attackers use ${at(0).length === 1 ? 'a hole' : 'holes'} in ${names(at(0))}`, text: ['Check if your version is affected. Stack Radar shows news for every version.', others(at(0).length), supportLine] };
-  if (at(1).length) return { cls: 'l2', title: `Check today: high risk in ${names(at(1))}`, text: ['No attack is confirmed so far.', others(at(1).length), supportLine] };
+  if (at(1).length) return { cls: 'l2', title: `Check today: high risk in ${names(at(1))}`, text: [at(1).some(s => s.cves.some(c => c.exploited === 'unknown')) ? 'It is unknown if attackers already use it.' : 'It is not on the list of known attacks of CISA.', others(at(1).length), supportLine] };
   if (at(2).length) return { cls: 'l3', title: `Have a look: urgency unknown for ${names(at(2))}`, text: ['Facts are missing. That doesn\'t mean it is harmless.', others(at(2).length), supportLine] };
   if (found.length) return { cls: missing.length ? 'l3' : '', title: missing.length ? 'Nothing urgent found so far, but not everything was checked' : 'Nothing urgent today', text: [`${count(found.length, 'story', 'stories')} about your tools below.`, supportLine] };
   if (missing.length) return { cls: 'l3', title: 'Nothing found for your tools so far, but not everything was checked', text: [supportLine], reasons: missing };
   if (due.length) return { cls: 'l2', title: `No news affects your tools, but check the support of ${supportText}`, text: [] };
-  return { cls: '', title: 'Nothing affects your tools', text: [`All ${news.length} news sources were read, the last one ${when(S.status.last_update_at)}.`] };
+  return { cls: '', title: 'Nothing affects your tools', text: [`All ${S.status.sources.filter(s => s.kind === 'news').length} news sources were read, the last one ${when(S.status.last_update_at)}.`] };
 }
 
 /* ---------- Text helpers ---------- */
 const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const count = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 const list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
-const date = d => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-const clock = d => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-const daysBack = d => Math.round((new Date(2026, 11, 26) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
-const dayName = d => ['today', 'yesterday'][daysBack(d)] || d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
-const when = d => `${dayName(d)} at ${clock(d)}`;
-const hours = d => count(Math.floor((NOW - d) / 36e5), 'hour');
+const date = day => new Date(day + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+const clock = t => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+const dayName = t => {
+  const d = new Date(t), back = Math.round((new Date(NOW).setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5);
+  return ['today', 'yesterday'][back] || d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+};
+const when = t => `${dayName(t)} at ${clock(t)}`;
 const cap = t => t[0].toUpperCase() + t.slice(1);
 const itemTime = (i, short) => i.published_at ? (short ? clock(i.published_at) : cap(when(i.published_at)))
   : `Date unknown, first seen ${short ? clock(i.first_seen_at) : when(i.first_seen_at)}`;
+const storyTime = (s, short) => itemTime(s.items.find(i => (i.published_at || i.first_seen_at) === s.latest_at), short);
 const go = path => `#/${path}?state=${stateId}`;
 const out = (url, text) => `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(text)}<span class="hidden"> (opens in a new tab)</span></a>`;
 const UNKNOWN = '<span class="q">unknown</span>';
 const label = n => LABELS[n] ? `<span class="label l${n + 1}">${LABELS[n]}</span>` : '';
-const percent = p => p < 0.01 ? 'under 1%' : Math.round(p * 100) + '%';
+/* Rounded down, so that 9.96% doesn't look like the 10% of "High risk" */
+const percent = p => p < 0.01 ? 'under 1%' : Math.floor(p * 1000 + 1e-6) / 10 + '%';
 
 /* ---------- Parts ---------- */
 function factLine(s) {
-  if (levelOf(s) === 4) return '';
+  if (level(s) === 4) return '';
   /* Security news without a CVE number: all three are unknown (rule 21) */
-  const c = [...s.cves].sort((a, b) => holeLevel(a) - holeLevel(b))[0] || { exploited: 'unknown', cvss_score: null, attack_probability: null };
+  const c = s.cves[0] || { exploited: 'unknown', cvss_score: null, attack_probability: null };
   return `<dl class="facts">
     <div><dt>Attackers use it:</dt> <dd>${c.exploited === 'unknown' ? UNKNOWN : c.exploited}</dd></div>
-    <div><dt>Severity:</dt> <dd>${c.cvss_score === null ? UNKNOWN : `${c.cvss_score.toFixed(1)} ${severityWord(c.cvss_score)}`}</dd></div>
+    <div><dt>Severity:</dt> <dd>${c.cvss_score === null ? UNKNOWN : `${c.cvss_score.toFixed(1)} ${c.severity}`}</dd></div>
     <div><dt>Likelihood of an attack:</dt> <dd>${c.attack_probability === null ? UNKNOWN : percent(c.attack_probability)}</dd></div>
   </dl>${s.cves.length > 1 ? `<p class="small soft">Facts of the most urgent of ${s.cves.length} holes</p>` : ''}`;
 }
 function card(s, short) {
-  const n = levelOf(s), first = s.items[0], H = short ? 'h4' : 'h3', own = mine(s);
+  const n = level(s), first = s.items[0], H = short ? 'h4' : 'h3', own = mine(s);
   const about = own.length ? `<b>Your tools: ${esc(list(own.map(id => tool(id).name)))}</b>` : s.tools.length ? `About ${esc(list(s.tools.map(id => tool(id).name)))}` : '';
   return `<li><article class="story ${short ? 'short' : ''}">
-    <p class="when">${itemTime(newest(s), short)}</p>
+    <p class="when">${storyTime(s, short)}</p>
     <div class="bar l${n + 1}">
       ${short ? '' : label(n)}
       <${H}>${out(first.url, first.headline)}</${H}>
@@ -476,7 +490,7 @@ function card(s, short) {
 }
 const KEY = [
   'CISA, a US agency, has seen real attacks. Act first here.',
-  'Severity is 7.0 or more, or an attack in the next 30 days has a chance of 10% or more. No attack is confirmed.',
+  'Severity is 7.0 or more, or an attack in the next 30 days has a chance of 10% or more. Attackers don\'t use it as far as CISA knows, or that is unknown. The card says which.',
   'At least one fact is missing. It can be harmless or very bad.',
   'All three facts are known, and none of them is high.',
   'News without a security hole has no label.'];
@@ -484,7 +498,7 @@ const legend = () => `<details><summary>What the labels mean</summary><ul class=
 function sourcesBox() {
   if (!S.status) return '';
   const word = s => s.state === 'ok' ? `read ${when(s.last_success_at)}` : s.state === 'waiting' ? '<b>not read yet</b>'
-    : `<b>failed:</b> ${FAILURES[s.failure]}, last read ${when(s.last_success_at)}`;
+    : `<b>failed:</b> ${FAILURES[s.failure]}, ${lastRead(s)}`;
   const failed = S.status.sources.filter(s => s.state !== 'ok').length;
   return `<details><summary>Sources${failed ? `, ${failed} not read` : ''}</summary><ul class="rows">${S.status.sources.map(s =>
     `<li><span>${esc(s.name)}${s.kind === 'facts' ? ' (facts)' : ''}</span><span class="soft">${word(s)}</span></li>`).join('')}</ul></details>`;
@@ -496,10 +510,10 @@ const notReady = (what) => S.phase === 'loading'
 /* ---------- Screens ---------- */
 const TOPICS = { all: 'All', security: 'Security', ai: 'AI', cloud: 'Cloud' };
 function newsList() {
-  const all = S.stories.filter(s => topic === 'all' || s.topics.includes(topic)).sort(byNew);
+  const all = S.stories.filter(s => topic === 'all' || s.topics.includes(topic));
   let day = '', html = '';
   for (const s of all.slice(0, shown)) {
-    const d = cap(dayName(newest(s).first_seen_at));
+    const d = cap(dayName(s.latest_at));
     if (d !== day) { html += `${day ? '</ul>' : ''}<h3 class="day">${d}</h3><ul>`; day = d; }
     html += card(s, true);
   }
@@ -511,7 +525,7 @@ function newsScreen() {
   if (S.phase !== 'ready') return notReady('the news');
   const a = answer(), found = affecting(), missing = gaps(), has = Object.keys(chosen).length;
   const due = supportRows().filter(r => r.support === 'ended' || r.support === 'ends_soon');
-  const badFacts = S.status ? S.status.sources.filter(s => s.kind === 'facts' && s.state === 'failed') : [];
+  const badFacts = S.status ? S.status.sources.filter(s => s.kind === 'facts' && s.state !== 'ok') : [];
   const retry = S.status ? '' : '<button type="button" data-do="retry">Try again</button>';
   const reasons = `<ul class="reasons">${missing.map(m => `<li>${esc(m)}</li>`).join('')}</ul>${retry}`;
   return `<section class="answer ${a.cls}"><h1 tabindex="-1">${esc(a.title)}</h1>
@@ -519,7 +533,7 @@ function newsScreen() {
       ${a.text.filter(Boolean).length ? `<p>${esc(a.text.filter(Boolean).join(' '))}</p>` : ''}
       ${a.choose ? `<a class="button" href="${go('tools')}">Choose tools</a>` : ''}</section>
     ${missing.length && !a.reasons ? `<div class="gaps"><p><b>Not everything was checked</b></p>${reasons}</div>` : ''}
-    ${badFacts.length ? `<div class="gaps"><p><b>Some facts may be old or missing.</b> ${badFacts.map(s => `${s.name} ${FAILURES[s.failure]}, last read ${when(s.last_success_at)}`).join('. ')}.</p></div>` : ''}
+    ${badFacts.length ? `<div class="gaps"><p><b>Some facts may be old or missing.</b> ${badFacts.map(trouble).join('. ')}.</p></div>` : ''}
     <div class="news">
       ${found.length ? `<section class="affects"><div class="headrow"><h2>Affects you</h2><span class="small soft">Most urgent first</span></div><ul>${found.map(s => card(s)).join('')}</ul></section>` : ''}
       ${has ? `<div class="side">
@@ -563,18 +577,18 @@ function storyScreen(id) {
   const back = `<a class="back" href="${go('news')}">Back to the news</a>`;
   const s = S.stories.find(x => x.id === id);
   if (!s) return `${back}<h1 tabindex="-1">This story is no longer available</h1><p class="intro">Stories stay for 14 days. This one is older, or it was joined with another story.</p>`;
-  const n = levelOf(s), first = s.items[0], own = mine(s);
-  const holes = [...s.cves].sort((a, b) => holeLevel(a) - holeLevel(b));
+  const n = level(s), first = s.items[0], own = mine(s);
+  const holes = s.cves;
   return `${back}<div class="lead bar l${n + 1}">${label(n)}
       <h1 tabindex="-1">${out(first.url, first.headline)}</h1>
       ${first.snippet ? `<p>${esc(first.snippet)}</p>` : ''}
-      <p class="small soft">Newest article: ${itemTime(newest(s))}. Topic: ${list(s.topics.map(t => TOPICS[t]))}.</p>
+      <p class="small soft">Newest article: ${storyTime(s)}. Topic: ${list(s.topics.map(t => TOPICS[t]))}.</p>
       ${own.length ? `<p><b>Your tools: ${esc(list(own.map(t => tool(t).name)))}</b></p>` : s.tools.length ? `<p>About ${esc(list(s.tools.map(t => tool(t).name)))}, not one of your tools.</p>` : ''}</div>
     ${holes.length ? `<section class="block"><h2>${count(holes.length, 'security hole')}</h2><ul class="holes">${holes.map(c => `<li>
-        <h3 class="code">${out(c.url, c.id)}</h3>${label(holeLevel(c))}
+        <h3 class="code">${out(c.url, c.id)}</h3>${label(level(c))}
         <dl><div><dt>Do attackers use it?</dt><dd>${c.exploited === 'yes' ? `<b>Yes</b>, on the list of CISA since ${date(c.exploited_since)}` : c.exploited === 'no' ? '<b>No</b>, not on the list of CISA' : UNKNOWN + ', the list of CISA is missing or too old'}</dd></div>
-        <div><dt>How severe is it?</dt><dd>${c.cvss_score === null ? UNKNOWN + ', NVD has no score yet' : `<b>${c.cvss_score.toFixed(1)} of 10, ${severityWord(c.cvss_score)}</b>, says NVD`}</dd></div>
-        <div><dt>How likely is an attack?</dt><dd>${c.attack_probability === null ? UNKNOWN + ', EPSS has no value yet' : `<b>${percent(c.attack_probability)}</b> in the next 30 days, says EPSS`}</dd></div></dl></li>`).join('')}</ul></section>`
+        <div><dt>How severe is it?</dt><dd>${c.cvss_score === null ? UNKNOWN + ', we have no score from NVD' : `<b>${c.cvss_score.toFixed(1)} of 10, ${c.severity}</b>, says NVD`}</dd></div>
+        <div><dt>How likely is an attack?</dt><dd>${c.attack_probability === null ? UNKNOWN + ', we have no value from EPSS' : `<b>${percent(c.attack_probability)}</b> in the next 30 days, says EPSS`}</dd></div></dl></li>`).join('')}</ul></section>`
       : n === 2 ? '<section class="block"><h2>No security hole named</h2><p class="intro">This is security news without a CVE number, so severity, likelihood and attacks are unknown.</p></section>' : ''}
     <section class="block"><h2>${s.items.length === 1 ? '1 site wrote about it' : count(s.items.length, 'article') + ' about it'}</h2><ul class="written">${s.items.map(i => `<li><b>${esc(i.source_name)}</b> <span class="small soft">${itemTime(i)}</span><br>${out(i.url, i.headline)}</li>`).join('')}</ul></section>
     <div class="block">${legend()}</div>`;
