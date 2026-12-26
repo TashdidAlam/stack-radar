@@ -14,7 +14,7 @@ You build `services/fetcher`, `services/matcher`, `services/api`, `tools.yaml` a
 - One source that is slow, broken or empty is logged and shown as such. The others go on.
 - Unknown stays unknown: a CVE without a score, or a fact source that doesn't answer, is not "low".
 - Matching works on whole words, with the exceptions in `tools.yaml`. "Go" the language and "go" the verb are different.
-- Two items are the same story if they name the same CVE, or if their headlines are very similar and close in time. When in doubt, keep them apart.
+- Two items are the same story if they name exactly the same set of CVEs, or if their headlines are very similar and close in time (rules 13 to 16 of `docs/spec.md`). When in doubt, keep them apart.
 - `api` only reads. It has `/health`, and every service writes its log to the terminal and runs as a non-root user.
 - Tests run against a real PostgreSQL and a small local feed server with made-up feeds, never against the live sites. One test runs several copies of `matcher` at the same time.
 - Before you finish, run `ruff check`, `ruff format --check`, `pytest`, and one full run through `docker compose`. Try the live sources once and report which ones answered.

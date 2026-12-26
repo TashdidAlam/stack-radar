@@ -36,9 +36,9 @@ Several copies of `matcher` can run at once. An item that arrives twice still en
 
 | Topic | Feeds |
 |---|---|
-| Security | `https://www.bleepingcomputer.com/feed/`, `https://krebsonsecurity.com/feed/`, `https://aws.amazon.com/security/security-bulletins/rss/feed/`, `https://kubernetes.io/docs/reference/issues-security/official-cve-feed/feed.xml` |
-| AI | `https://openai.com/news/rss.xml`, `https://blog.google/technology/ai/rss/`, `https://huggingface.co/blog/feed.xml` |
-| Cloud and tech | `https://aws.amazon.com/about-aws/whats-new/recent/feed/`, `https://www.microsoft.com/releasecommunications/api/v2/azure/rss`, `https://kubernetes.io/feed.xml`, `https://github.blog/feed/`, `https://feeds.arstechnica.com/arstechnica/index` |
+| Security | `https://www.bleepingcomputer.com/feed/`, `https://krebsonsecurity.com/feed/`, `https://www.securityweek.com/feed/`, `https://www.darkreading.com/rss.xml`, `https://therecord.media/feed`, `https://www.theregister.com/security/headlines.atom` (redirects to `api.theregister.com`), `https://aws.amazon.com/security/security-bulletins/rss/feed/`, `https://kubernetes.io/docs/reference/issues-security/official-cve-feed/feed.xml` |
+| AI | `https://openai.com/news/rss.xml`, `https://blog.google/technology/ai/rss/`, `https://huggingface.co/blog/feed.xml`, `https://techcrunch.com/category/artificial-intelligence/feed/`, `https://www.technologyreview.com/feed/` |
+| Cloud and tech | `https://aws.amazon.com/about-aws/whats-new/recent/feed/`, `https://www.microsoft.com/releasecommunications/api/v2/azure/rss`, `https://kubernetes.io/feed.xml`, `https://github.blog/feed/`, `https://feeds.arstechnica.com/arstechnica/index`, `https://www.wired.com/feed/rss`, `https://feeds.bbci.co.uk/news/technology/rss.xml` |
 
 **Facts**
 
