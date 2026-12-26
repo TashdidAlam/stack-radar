@@ -1,0 +1,115 @@
+"""One run of the fetcher: every feed that is due, then the support dates."""
+
+import logging
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
+
+import psycopg
+
+from common import config, db
+from common.download import Failure, download
+from common.tools import Tool
+from fetcher import feeds, support
+
+MIN_GAP = timedelta(minutes=30)
+MAX_AGE = timedelta(days=14)
+PARALLEL = 8
+
+log = logging.getLogger("fetcher")
+
+# The key decides. The same item again changes nothing; a changed one is updated
+# in place and goes back into the queue (rules 1 and 2).
+UPSERT = """
+INSERT INTO items AS i (source_id, feed_key, topic, headline, snippet, url, feed_date,
+                        published_at, cves, shown_cves)
+VALUES (%(source)s, %(key)s, %(topic)s, %(headline)s, %(snippet)s, %(url)s, %(date)s,
+        CASE WHEN %(date)s::timestamptz <= now() + interval '1 hour' THEN %(date)s END,
+        %(cves)s, %(shown)s)
+ON CONFLICT (source_id, feed_key) DO UPDATE SET
+    headline = excluded.headline, snippet = excluded.snippet, url = excluded.url,
+    cves = excluded.cves, shown_cves = excluded.shown_cves, feed_date = excluded.feed_date,
+    published_at = CASE WHEN excluded.feed_date IS NOT DISTINCT FROM i.feed_date
+                        THEN i.published_at ELSE excluded.published_at END,
+    pending_since = coalesce(i.pending_since, now()), retry_at = now()
+WHERE (i.headline, i.snippet, i.url, i.feed_date, i.cves)
+      IS DISTINCT FROM
+      (excluded.headline, excluded.snippet, excluded.url, excluded.feed_date, excluded.cves)
+"""
+
+
+def store(conn: psycopg.Connection, source: str, topic: str, entries: list) -> int:
+    """Store the entries of one feed. Returns how many were new or changed."""
+    oldest = datetime.now(UTC) - MAX_AGE
+    rows = [
+        {
+            "source": source,
+            "key": e.key,
+            "topic": topic,
+            "headline": e.headline,
+            "snippet": e.snippet,
+            "url": e.url,
+            "date": e.date,
+            "cves": e.cves,
+            "shown": e.shown_cves,
+        }
+        for e in entries
+        if e.date is None or e.date >= oldest
+    ]
+    if not rows:
+        return 0
+    with conn.cursor() as cursor:
+        cursor.executemany(UPSERT, rows)
+        return cursor.rowcount
+
+
+def read_feed(feed: dict) -> None:
+    with db.connect() as conn:
+        # Taking the turn and checking the 30 minutes is one statement (rule 26).
+        claim = conn.execute(
+            """UPDATE sources SET not_before = now() + %s
+               WHERE id = %s AND not_before <= now() RETURNING etag, last_modified""",
+            [MIN_GAP, feed["id"]],
+        ).fetchone()
+        if claim is None:
+            log.info("%s: not due yet", feed["id"])
+            return
+        headers = {}
+        if claim["etag"]:
+            headers["If-None-Match"] = claim["etag"]
+        if claim["last_modified"]:
+            headers["If-Modified-Since"] = claim["last_modified"]
+        try:
+            answer = download(feed["url"], headers)
+            if answer.not_modified:
+                db.record(conn, feed["id"], None)
+                log.info("%s: not changed", feed["id"])
+                return
+            entries = feeds.parse(answer.body)
+            # "ok" and the new items become visible together (rule 29).
+            with conn.transaction():
+                changed = store(conn, feed["id"], feed["topic"], entries)
+                db.record(conn, feed["id"], None)
+                conn.execute(
+                    "UPDATE sources SET etag = %s, last_modified = %s WHERE id = %s",
+                    [answer.etag, answer.last_modified, feed["id"]],
+                )
+            log.info("%s: %d entries, %d new or changed", feed["id"], len(entries), changed)
+        except Failure as failure:
+            db.record(conn, feed["id"], failure.reason)
+            log.warning("%s failed: %s", feed["id"], failure)
+        except Exception:
+            if conn.broken:
+                raise  # the database is off: the run fails
+            db.record(conn, feed["id"], "unreadable")
+            log.exception("%s failed", feed["id"])
+
+
+def run_once(tools: list[Tool]) -> None:
+    sources = config.sources()
+    with db.connect() as conn:
+        db.prepare(conn, sources)
+    with ThreadPoolExecutor(PARALLEL) as pool:
+        jobs = [pool.submit(read_feed, feed) for feed in sources["news"]]
+        jobs.append(pool.submit(support.update, tools, sources["endoflife"]))
+    for job in jobs:
+        job.result()

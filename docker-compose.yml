@@ -1,0 +1,51 @@
+# docker compose up --build. The passwords are dummy values for local containers.
+# No port is open on the laptop.
+
+x-service: &service
+  build:
+    context: .
+    dockerfile: services/Dockerfile
+  init: true
+  restart: unless-stopped
+  depends_on:
+    db:
+      condition: service_healthy
+
+x-writer: &writer
+  DATABASE_URL: postgresql://radar:local-dummy@db:5432/radar
+  API_DB_PASSWORD: local-dummy-api
+
+services:
+  db:
+    image: postgres:17-alpine
+    user: postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: radar
+      POSTGRES_PASSWORD: local-dummy
+      POSTGRES_DB: radar
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, radar]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  fetcher:
+    <<: *service
+    command: [python, -m, fetcher]
+    environment: *writer
+
+  matcher:
+    <<: *service
+    command: [python, -m, matcher]
+    environment: *writer
+
+  api:
+    <<: *service
+    environment:
+      DATABASE_URL: postgresql://radar_api:local-dummy-api@db:5432/radar
+
+volumes:
+  db-data:

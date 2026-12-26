@@ -1,0 +1,240 @@
+"""The read-only API of docs/api.yaml."""
+
+import logging
+import uuid
+from datetime import UTC, datetime, timedelta
+
+import psycopg
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException
+
+from common import db, tools, urgency
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger("api")
+
+# A mistake in tools.yaml stops the start here.
+TOOLS = sorted(tools.load(), key=lambda tool: tool.name.casefold())
+
+app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False)
+
+MESSAGES = {
+    "invalid_request": "The story ID is not valid.",
+    "not_found": "This story does not exist.",
+    "method_not_allowed": "Only GET is allowed.",
+    "internal": "Something went wrong.",
+    "unavailable": "The data is not available right now.",
+}
+
+
+def error(status: int, code: str, message: str | None = None, headers=None) -> JSONResponse:
+    body = {"error": {"code": code, "message": message or MESSAGES[code]}}
+    return JSONResponse(body, status_code=status, headers=headers)
+
+
+@app.exception_handler(HTTPException)
+def http_error(request: Request, exc: HTTPException):
+    if exc.status_code == 405:
+        return error(405, "method_not_allowed", headers=exc.headers)
+    return error(404, "not_found", "This address does not exist.")
+
+
+@app.exception_handler(psycopg.OperationalError)
+@app.exception_handler(psycopg.errors.UndefinedTable)  # nobody has created the tables yet
+def database_off(request: Request, exc: Exception):
+    log.warning("database: %s", exc)
+    return error(503, "unavailable")
+
+
+@app.exception_handler(Exception)
+def internal(request: Request, exc: Exception):
+    return error(500, "internal")
+
+
+def connect() -> psycopg.Connection:
+    conn = db.connect(connect_timeout=3)
+    conn.execute("SET statement_timeout = '10s'")
+    return conn
+
+
+def stamp(value: datetime | None) -> str | None:
+    return value and value.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
+@app.get("/health")
+def health():
+    with connect() as conn:
+        conn.execute("SELECT 1")
+    return {"status": "ok"}
+
+
+# --- stories ---------------------------------------------------------------
+
+ITEMS = """SELECT story_id, source_id, topic, headline, url, snippet, published_at,
+                  first_seen_at, item_time, tools, cves
+           FROM items WHERE story_id IN ({})
+           ORDER BY item_time, id"""
+RECENT = """SELECT story_id FROM items
+            WHERE story_id IS NOT NULL AND item_time >= now() - interval '14 days'"""
+ONE = """SELECT story_id FROM items
+         WHERE story_id = %s AND item_time >= now() - interval '14 days'"""
+
+
+def cve_objects(conn, cves: list[str]) -> dict[str, dict]:
+    listed = conn.execute("SELECT cve, added FROM kev WHERE cve = ANY(%s)", [cves]).fetchall()
+    listed = {row["cve"]: row["added"] for row in listed}
+    # "No" needs a list that was read in the last 48 hours (rule 20).
+    fresh = conn.execute(
+        """SELECT 1 FROM sources
+           WHERE id = 'cisa' AND last_success_at > now() - interval '48 hours'"""
+    ).fetchone()
+    facts = {
+        row["cve"]: row
+        for row in conn.execute(
+            "SELECT cve, score, epss FROM cve_facts WHERE cve = ANY(%s)", [cves]
+        )
+    }
+    result = {}
+    for cve in cves:
+        score = facts.get(cve, {}).get("score")
+        probability = facts.get(cve, {}).get("epss")
+        exploited = "yes" if cve in listed else "no" if fresh else "unknown"
+        since = listed.get(cve)
+        result[cve] = {
+            "id": cve,
+            "url": f"https://nvd.nist.gov/vuln/detail/{cve}",
+            "urgency": urgency.of_cve(exploited, score, probability),
+            "exploited": exploited,
+            "exploited_since": since.isoformat() if since else None,
+            "severity": urgency.severity(score),
+            "cvss_score": score,
+            "attack_probability": probability,
+        }
+    return result
+
+
+def stories(query: str, parameters: list) -> list[dict]:
+    with connect() as conn:
+        # One state of the data for all the questions below.
+        conn.isolation_level = psycopg.IsolationLevel.REPEATABLE_READ
+        with conn.transaction():
+            rows = conn.execute(ITEMS.format(query), parameters).fetchall()
+            facts = cve_objects(conn, sorted({cve for row in rows for cve in row["cves"]}))
+            names = {row["id"]: row["name"] for row in conn.execute("SELECT id, name FROM sources")}
+    grouped: dict = {}
+    for row in rows:
+        grouped.setdefault(row["story_id"], []).append(row)
+    result = []
+    for story_id, items in grouped.items():
+        cves = sorted(
+            (facts[c] for c in {c for item in items for c in item["cves"]}),
+            key=lambda c: (
+                urgency.ORDER.index(c["urgency"]),
+                -(c["cvss_score"] or 0),
+                c["id"],
+            ),
+        )
+        topics = {item["topic"] for item in items} | ({"security"} if cves else set())
+        topics = sorted(topics, key=["security", "ai", "cloud"].index)
+        latest = max(item["item_time"] for item in items)
+        story = {
+            "id": str(story_id),
+            "topics": topics,
+            "latest_at": stamp(latest),
+            "urgency": urgency.of_story([c["urgency"] for c in cves], topics),
+            "tools": sorted({tool for item in items for tool in item["tools"]}),
+            "cves": cves,
+            "items": [
+                {
+                    "source_id": item["source_id"],
+                    "source_name": names.get(item["source_id"], item["source_id"]),
+                    "headline": item["headline"],
+                    "url": item["url"],
+                    "snippet": item["snippet"],
+                    "published_at": stamp(item["published_at"]),
+                    "first_seen_at": stamp(item["first_seen_at"]),
+                }
+                for item in items
+            ],
+        }
+        result.append((latest, story))
+    result.sort(key=lambda pair: pair[1]["id"])
+    result.sort(key=lambda pair: pair[0], reverse=True)
+    return [story for _, story in result]
+
+
+@app.get("/api/stories")
+def list_stories():
+    return JSONResponse({"stories": stories(RECENT, [])})
+
+
+@app.get("/api/stories/{story_id}")
+def get_story(story_id: str):
+    try:
+        valid = str(uuid.UUID(story_id)) == story_id.lower()
+    except ValueError:
+        valid = False
+    if not valid:
+        return error(422, "invalid_request")
+    found = stories(ONE, [story_id])
+    return JSONResponse(found[0]) if found else error(404, "not_found")
+
+
+# --- tools and sources -----------------------------------------------------
+
+
+@app.get("/api/tools")
+def list_tools():
+    with connect() as conn:
+        releases = {row["tool_id"]: row for row in conn.execute("SELECT * FROM releases")}
+    today = datetime.now(UTC).date()
+    result = []
+    for tool in TOOLS:
+        release = releases.get(tool.id) if tool.eol else None
+        versions = release["versions"] if release else []
+        result.append(
+            {
+                "id": tool.id,
+                "name": tool.name,
+                "has_versions": tool.eol is not None,
+                "versions": [urgency.support(v["version"], v["eol"], today) for v in versions],
+                "support_checked_at": stamp(release["checked_at"]) if release else None,
+            }
+        )
+    return {"tools": result}
+
+
+@app.get("/api/sources")
+def list_sources():
+    with connect() as conn:
+        conn.isolation_level = psycopg.IsolationLevel.REPEATABLE_READ
+        with conn.transaction():
+            sources = conn.execute(
+                """SELECT id, name, kind, topic, state, failure, last_success_at, last_attempt_at
+                   FROM sources WHERE active"""
+            ).fetchall()
+            pending = conn.execute(
+                """SELECT count(*) AS number, min(pending_since) AS oldest FROM items
+                   WHERE pending_since IS NOT NULL AND item_time >= now() - interval '14 days'"""
+            ).fetchone()
+            now = conn.execute("SELECT now() AS now").fetchone()["now"]
+    sources.sort(key=lambda s: (s["kind"] != "news", s["name"].casefold()))
+    read = [s["last_success_at"] for s in sources if s["kind"] == "news" and s["last_success_at"]]
+    last = max(read, default=None)
+    oldest = pending["oldest"]
+    out_of_date = (
+        last is None
+        or now - last > timedelta(hours=3)
+        or (oldest is not None and now - oldest > timedelta(hours=1))
+    )
+    for source in sources:
+        source["last_success_at"] = stamp(source["last_success_at"])
+        source["last_attempt_at"] = stamp(source["last_attempt_at"])
+    return {
+        "last_update_at": stamp(last),
+        "pending_items": pending["number"],
+        "oldest_pending_since": stamp(oldest),
+        "out_of_date": out_of_date,
+        "sources": sources,
+    }
