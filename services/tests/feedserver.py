@@ -16,7 +16,7 @@ def rss(*items: dict) -> bytes:
 
 
 class FeedServer:
-    def __init__(self):
+    def __init__(self, address=("127.0.0.1", 0)):
         self.routes = {}  # path -> (status, headers, body) or a function(handler)
         self.log = []  # (path with query, headers, time)
         owner = self
@@ -49,7 +49,7 @@ class FeedServer:
             def handle_error(self, request, client_address):
                 pass  # the client hangs up on purpose
 
-        self.server = Server(("127.0.0.1", 0), Handler)
+        self.server = Server(address, Handler)
         self.url = f"http://127.0.0.1:{self.server.server_port}"
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 

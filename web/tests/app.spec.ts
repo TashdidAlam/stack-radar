@@ -465,14 +465,14 @@ test('3b-17: done stories: group, sentence, coming back, deleted marks, reload',
   await page.goto('/')
   await expect(h1(page)).toContainText('Act today')
   await done('Taken over').click()
-  await expect(h1(page)).toContainText('Check today: high risk')
+  await expect(h1(page)).toContainText(/Check today: .*high-risk hole/)
   await expect(summary).toHaveText('Done (1)')
   await expect(page.locator('.group')).not.toHaveAttribute('open')
   await expect(page.getByRole('status')).toHaveText('Marked as done')
   await expect(latest(page).locator('article', { hasText: 'Taken over' })).toContainText('Done')
   await reload()
   await expect(summary).toHaveText('Done (1)')
-  await expect(h1(page)).toContainText('Check today: high risk')
+  await expect(h1(page)).toContainText(/Check today: .*high-risk hole/)
   await summary.click()
   await page.getByRole('button', { name: /^Mark as not done ?: Taken over$/ }).click()
   await expect(h1(page)).toContainText('Act today')
@@ -539,4 +539,64 @@ test('3b-17: a done mark shows in a second tab', async ({ page, context, api }) 
 test('3b-15: the health check of the API is not passed on', async ({ request }) => {
   test.skip(!process.env.BASE_URL, 'only the container has this')
   expect((await request.get('/health')).status()).toBe(404)
+})
+
+// Step 4: after reading one story, the reader was thrown back to the top of the list.
+test('3b-13: the back button returns to the place in the news list', async ({ page, api }) => {
+  api.answers.stories = Array.from({ length: 50 }, (_, i) => story(`Plain ${i}`, 'news', [], { hours: 1 + i / 10 }))
+  await page.goto('/')
+  const details = latest(page).locator('article').nth(40).getByRole('link', { name: /^Details/ })
+  await details.scrollIntoViewIfNeeded()
+  await details.click()
+  await expect(h1(page)).toContainText('Plain 40')
+  await page.goBack()
+  await expect(latest(page).locator('article')).toHaveCount(50)
+  await expect(details).toBeInViewport()
+})
+
+// Step 4: an iPhone hole that OpenAI helped find was announced as a hole in OpenAI.
+const SENTENCES = [
+  ['exploited', 1, 'Act today: a story that names Kubernetes also names a hole that attackers use', 'Read the story to see if you are affected. The hole may be in another product, or not in your version.'],
+  ['exploited', 2, 'Act today: stories that name Kubernetes also name holes that attackers use', 'Read the stories to see if you are affected. The holes may be in other products, or not in your version.'],
+  ['high', 1, 'Check today: a story that names Kubernetes also names a high-risk hole', 'It is not on the list of known attacks of CISA.'],
+  ['high', 2, 'Check today: stories that name Kubernetes also name high-risk holes', 'They are not on the list of known attacks of CISA.'],
+  ['unknown', 1, 'Have a look: a story names Kubernetes, and its urgency is unknown', "Facts are missing. That doesn't mean it is harmless."],
+  ['unknown', 2, 'Have a look: stories name Kubernetes, and their urgency is unknown', "Facts are missing. That doesn't mean it is harmless."],
+] as const
+for (const [urgency, n, title, text] of SENTENCES) {
+  test(`rule 31: the top says no more than we know, ${n} of level ${urgency}`, async ({ page, context, api }) => {
+    await choose(context, { kubernetes: '' })
+    api.answers.stories = Array.from({ length: n }, (_, i) => story(`Story ${i}`, urgency, ['kubernetes']))
+    await page.goto('/')
+    await expect(h1(page)).toHaveText(title)
+    await expect(page.locator('.answer p')).toHaveText(text)
+  })
+}
+
+// Step 4: without this, the first Tab after Back jumped to the top again.
+test('3b-13: Back and Forward by keyboard keep the place and the focus', async ({ page, api }) => {
+  api.answers.stories = Array.from({ length: 80 }, (_, i) => story(`Plain ${i}`, 'news', [], { hours: 1 + i / 10 }))
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Show 30 more' }).click()
+  const details = latest(page).locator('article').nth(70).getByRole('link', { name: /^Details/ })
+  await details.focus()
+  const top = (await details.boundingBox())!.y
+  await page.keyboard.press('Enter')
+  await expect(h1(page)).toBeFocused()
+  expect(await page.evaluate(() => scrollY)).toBe(0)
+
+  await page.goBack()
+  await expect(details).toBeFocused()
+  await expect.poll(async () => Math.abs((await details.boundingBox())!.y - top)).toBeLessThan(5)
+  await page.goForward()
+  await expect(h1(page)).toContainText('Plain 70')
+  await expect(h1(page)).toBeFocused()
+
+  // A click on a link of the page is a new visit and starts at the top.
+  await page.goBack()
+  await expect(details).toBeFocused()
+  await page.getByRole('link', { name: 'Support dates', exact: true }).click()
+  await page.getByRole('link', { name: 'News', exact: true }).click()
+  await expect(h1(page)).toBeFocused()
+  expect(await page.evaluate(() => scrollY)).toBe(0)
 })

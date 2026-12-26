@@ -1,0 +1,62 @@
+# The browser tests on the whole running portal, fed by made-up feeds. In the folder
+# of the repository, with nothing but Docker:
+#
+#   docker compose -f docker-compose.yml -f web/tests/portal/compose.yml up --build --exit-code-from e2e
+#
+# With one fact source off (4-5): put OFF=cisa, OFF=epss or OFF=nvd in front.
+name: stack-radar-e2e
+
+x-feeds: &feeds
+  environment:
+    SOURCES_FILE: /portal/sources.yaml
+  volumes:
+    - ./web/tests/portal:/portal:ro
+  depends_on:
+    feeds:
+      condition: service_healthy
+
+services:
+  db:
+    # A new database for every run.
+    volumes: !reset []
+    tmpfs:
+      - /var/lib/postgresql/data:uid=70,gid=70,mode=0700
+
+  feeds:
+    build:
+      context: .
+      dockerfile: services/Dockerfile
+    command: [python, /portal/feeds.py]
+    environment:
+      PYTHONPATH: /helpers
+      OFF: ${OFF:-}
+    volumes:
+      - ./web/tests/portal:/portal:ro
+      - ./services/tests:/helpers:ro
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready')"]
+      interval: 1s
+      retries: 30
+
+  fetcher: *feeds
+  matcher: *feeds
+
+  web:
+    ports: !reset []
+
+  e2e:
+    build:
+      context: web
+      dockerfile_inline: |
+        FROM mcr.microsoft.com/playwright:v1.63.0-noble@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27
+        WORKDIR /e2e
+        COPY package.json package-lock.json ./
+        RUN npm ci
+    command: [npx, playwright, test, -c, tests/portal/playwright.config.ts]
+    init: true
+    environment:
+      BASE_URL: http://web:8080
+      OFF: ${OFF:-}
+    volumes:
+      - ./web/tests:/e2e/tests:ro
+    depends_on: [web]

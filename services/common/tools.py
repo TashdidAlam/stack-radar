@@ -9,6 +9,8 @@ import yaml
 DEFAULT_FILE = Path(__file__).resolve().parents[2] / "tools.yaml"
 ID_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,49}")
 KEYS = {"id", "name", "spellings", "not", "ambiguous", "eol"}
+# A feed about one tool: its items affect the tool without naming it (rule 7).
+FEED_TOOLS = {"kubernetes-cve": "kubernetes"}
 
 
 class ToolFileError(ValueError):
@@ -114,6 +116,26 @@ def _find_in(tools: list[Tool], text: str, names_cve: bool) -> set[str]:
     return result
 
 
-def find(tools: list[Tool], headline: str, snippet: str, names_cve: bool) -> list[str]:
-    """The IDs of the tools that the headline or the snippet names, sorted."""
-    return sorted(_find_in(tools, headline, names_cve) | _find_in(tools, snippet, names_cve))
+def find(
+    tools: list[Tool], headline: str, snippet: str, names_cve: bool, source: str = ""
+) -> list[str]:
+    """The IDs of the tools of an item, sorted: named in headline or snippet, or by its feed."""
+    found = _find_in(tools, headline, names_cve) | _find_in(tools, snippet, names_cve)
+    if source in FEED_TOOLS:
+        found.add(FEED_TOOLS[source])
+    return sorted(found)
+
+
+# A tool and then its version, "Kubernetes v1.38" or "Go 1.26". Not a patch, "1.38.1".
+RELEASE = re.compile(r"\s+v?\d+\.\d+(?!\.?\w)")
+
+
+def names_release(tools: list[Tool], headline: str) -> bool:
+    """Does the headline name a tool with a minor or major version?"""
+    return any(
+        RELEASE.match(headline, match.end())
+        and (not tool.ambiguous or match.group() == tool.name or pattern != tool.name_pattern)
+        for tool in tools
+        for pattern in (tool.name_pattern, *tool.spelling_patterns)
+        for match in pattern.finditer(headline)
+    )

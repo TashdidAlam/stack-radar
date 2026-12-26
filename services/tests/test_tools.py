@@ -75,3 +75,67 @@ def test_a_mistake_names_the_entry(tmp_path, entries, message):
     path.write_text(yaml.safe_dump(entries))
     with pytest.raises(tools.ToolFileError, match=message):
         tools.load(path)
+
+
+# Step 4: wrong and missed matches found on real headlines and on the running portal.
+
+
+@pytest.mark.parametrize(
+    ("headline", "expected"),
+    [
+        # The singular was taken for GitHub.
+        ("Issue with AWS Lambda Deploy GitHub Action", ["aws-lambda", "github-actions"]),
+        # A reader who chose OpenAI or Claude did not see these.
+        ("GPT-6.2 Cyber is really good at make-me-root exploit chains", ["openai"]),
+        ("Introducing GPT-Live-1.2 with full-duplex video", ["openai"]),
+        ("How teams across MIXI build software with Codex", ["openai"]),
+        ("Anthropic releases new Sonnet and Opus models", ["claude"]),
+        # A maintenance window is not Windows.
+        ("Amazon RDS adds flexible maintenance windows", ["amazon-rds"]),
+    ],
+)
+def test_names_a_reader_knows(known_tools, headline, expected):
+    assert found(known_tools, headline) == expected
+
+
+def test_a_hole_from_the_kubernetes_cve_feed_affects_kubernetes(conn, put, match):
+    # As in the feed: the headline is the number, the text names the part, not Kubernetes.
+    put(
+        "kubernetes-cve",
+        "CVE-2026-153061",
+        "cluster-api-provider-azure: AzureClusterIdentity allows acting as another identity",
+        topic="security",
+    )
+    match()
+    assert "kubernetes" in conn.execute("SELECT tools FROM items").fetchone()["tools"]
+
+
+@pytest.mark.parametrize(
+    ("headline", "expected"),
+    [
+        # The new spellings must not take ordinary words or other products.
+        ("Opus 1.6 audio codec released", []),
+        ("Converting a disk from MBR to a GPT partition table", []),
+        ("Models get longer context windows", []),
+        ("Claude Sonnet 5.6 is available", ["claude"]),
+        ("GitHub actions against fake stars", ["github-actions"]),
+    ],
+)
+def test_the_new_spellings_stay_narrow(known_tools, headline, expected):
+    assert found(known_tools, headline) == expected
+
+
+@pytest.mark.parametrize(
+    ("headline", "expected"),
+    [
+        ("Kubernetes v1.38: The Lotus of the Heart", True),
+        ("Kubernetes 1.38 is out", True),
+        ("Go 1.26 is out", True),
+        ("Kubernetes 1.38.1 is out", False),  # a patch release
+        ("Kubernetes adds a feature in 1.38", False),
+        ("Windows 11 gets a new menu", False),  # no minor or major version
+        ("Ready, set, go 1.26 laps", False),
+    ],
+)
+def test_what_names_a_release(known_tools, headline, expected):
+    assert tools.names_release(known_tools, headline) is expected

@@ -12,7 +12,9 @@ log = logging.getLogger("matcher")
 
 def _match(conn: psycopg.Connection, item: dict, known: list[Tool]) -> bool:
     """False if the item has to wait."""
-    item["tools"] = find(known, item["headline"], item["snippet"], bool(item["shown_cves"]))
+    item["tools"] = find(
+        known, item["headline"], item["snippet"], bool(item["shown_cves"]), item["source_id"]
+    )
     item["words"] = grouping.words(item["headline"])
     item["numbers"] = grouping.numbers(item["headline"])
     story = grouping.place(conn, item, known)

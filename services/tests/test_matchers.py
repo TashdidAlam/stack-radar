@@ -1,23 +1,24 @@
-"""3a-16: three copies of matcher on one queue, one of them killed."""
+"""3a-16 and 4-4: three copies of matcher on one queue, one of them killed."""
 
 import os
 import signal
 import subprocess
 import sys
 import time
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from common import db
 from matcher.queue import process_one
 
 SERVICES = Path(__file__).parents[1]
-GROUPS = 250  # by CVE and by headline in turn, 4 items each
+GROUPS = 2500  # by CVE and by headline in turn, 4 items each
 NATO = "alfa bravo charlie delta echo foxtrot golf hotel india juliett".split()
 
 
 def name(n: int, part: str) -> str:
     """A word that only group n has."""
-    return part + "".join(NATO[int(digit)] for digit in f"{n:03d}")
+    return part + "".join(NATO[int(digit)] for digit in f"{n:04d}")
 
 
 def group(n: int) -> list[tuple[str, str]]:
@@ -34,24 +35,33 @@ def pending(conn) -> int:
     return conn.execute(query).fetchone()["n"]
 
 
-def start(label: str):
-    return subprocess.Popen(
-        [sys.executable, "-m", "matcher"],
-        cwd=SERVICES,
-        env=os.environ | {"PGAPPNAME": label},
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
+def start(label: str, log: Path):
+    with log.open("wb") as out:
+        return subprocess.Popen(
+            [sys.executable, "-m", "matcher"],
+            cwd=SERVICES,
+            env=os.environ | {"PGAPPNAME": label},
+            stdout=out,
+            stderr=subprocess.STDOUT,
+        )
 
 
-def test_three_copies_and_one_is_killed(sources, conn, put):
+def wait_for(condition, seconds: float, what: str):
+    deadline = time.monotonic() + seconds
+    while not (result := condition()):
+        assert time.monotonic() < deadline, f"after {seconds} s still not: {what}"
+        time.sleep(0.05)
+    return result
+
+
+def test_three_copies_and_one_is_killed(sources, conn, put, tmp_path):
     sources.feeds("a", "b", "c", "d")
-    # The copy "victim" hangs on its 20th item, holding it.
+    # The copy "victim" hangs on its 500th item, holding it.
     conn.execute("CREATE SEQUENCE victim_items")
     conn.execute(
         """CREATE FUNCTION hang() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
              IF current_setting('application_name') = 'victim'
-                AND nextval('victim_items') = 20 THEN PERFORM pg_sleep(3); END IF;
+                AND nextval('victim_items') = 500 THEN PERFORM pg_sleep(3); END IF;
              RETURN NEW; END $$"""
     )
     conn.execute(
@@ -59,48 +69,75 @@ def test_three_copies_and_one_is_killed(sources, conn, put):
            FOR EACH ROW EXECUTE FUNCTION hang()"""
     )
     items = [item for n in range(GROUPS) for item in group(n)]  # a group stands together
-    assert len(items) == 1000
+    assert len(set(items)) == 10_000
+    date = datetime.now(UTC).replace(microsecond=0) - timedelta(hours=1)
     for source, headline in items:
-        assert put(source, headline) == 1
-    for source, headline in items[::5]:  # some arrive twice
-        assert put(source, headline, date=...) in (0, 1)
-    assert pending(conn) == 1000
+        assert put(source, headline, date=date) == 1
+    repeats = items[::5] + items[2::20]  # 2,000 and 500 more
+    assert len(set(repeats)) == 2500
+    for source, headline in repeats[:1250]:  # before anybody works on them
+        assert put(source, headline, date=date) == 0
+    assert pending(conn) == 10_000
 
-    copies = {label: start(label) for label in ("victim", "second", "third")}
+    def held_by_victim():
+        return conn.execute(
+            """SELECT 1 FROM pg_stat_activity
+               WHERE application_name = 'victim' AND wait_event = 'PgSleep'"""
+        ).fetchone()
+
+    started = time.monotonic()
+    copies = {n: start(n, tmp_path / f"{n}.log") for n in ("victim", "second", "third")}
     try:
-        for _ in range(600):
-            hanging = conn.execute(
-                """SELECT 1 FROM pg_stat_activity
-                   WHERE application_name = 'victim' AND wait_event = 'PgSleep'"""
-            ).fetchone()
-            if hanging:
-                break
-            time.sleep(0.05)
-        assert hanging, "the victim never held an item"
-        held = conn.execute(
-            """SELECT count(*) AS n FROM items WHERE pending_since IS NOT NULL AND id NOT IN
-               (SELECT id FROM items WHERE pending_since IS NOT NULL FOR UPDATE SKIP LOCKED)"""
-        ).fetchone()["n"]
-        assert held >= 1
-        assert pending(conn) > 100
+        wait_for(held_by_victim, 300, "the victim holds an item")
+        held = [
+            row["id"]
+            for row in conn.execute(
+                """SELECT id FROM items WHERE pending_since IS NOT NULL AND id NOT IN
+                   (SELECT id FROM items WHERE pending_since IS NOT NULL
+                    FOR UPDATE SKIP LOCKED)"""
+            )
+        ]
+        assert held
+        assert 0 < pending(conn) < 10_000  # on the way: some done, some not
         copies["victim"].send_signal(signal.SIGKILL)
-        for _ in range(1200):
-            if pending(conn) == 0:
-                break
-            time.sleep(0.1)
-        assert pending(conn) == 0
+        assert copies["victim"].wait(10) == -signal.SIGKILL
+        for source, headline in repeats[1250:]:  # while the others work, some already matched
+            assert put(source, headline, date=date) == 0
+        wait_for(lambda: pending(conn) == 0, 900, "the queue is empty")
+        seconds = time.monotonic() - started
         assert copies["second"].poll() is None and copies["third"].poll() is None
     finally:
         for copy in copies.values():
             copy.kill()
             copy.wait()
+    print(f"\n10,000 items matched in {seconds:.0f} s")
+    for name_ in ("second", "third"):
+        log = (tmp_path / f"{name_}.log").read_text()
+        assert "cannot match" not in log and "queue: trying again" not in log, log[-3000:]
 
-    rows = conn.execute("SELECT source_id, headline, story_id FROM items").fetchall()
-    assert len(rows) == 1000
+    # Counted in the database itself.
+    counts = conn.execute(
+        """SELECT count(*) AS items,
+                  count(DISTINCT (source_id, feed_key)) AS keys,
+                  count(DISTINCT (source_id, headline)) AS headlines,
+                  count(*) FILTER (WHERE story_id IS NULL) AS without_story,
+                  count(*) FILTER (WHERE pending_since IS NOT NULL) AS queued,
+                  count(DISTINCT story_id) AS stories
+           FROM items"""
+    ).fetchone()
+    assert counts == {
+        "items": 10_000,
+        "keys": 10_000,
+        "headlines": 10_000,
+        "without_story": 0,
+        "queued": 0,
+        "stories": GROUPS,
+    }
+    rows = conn.execute("SELECT id, source_id, headline, story_id FROM items").fetchall()
+    assert set(held) <= {row["id"] for row in rows}
     found: dict = {}
     for row in rows:
         found.setdefault(row["story_id"], set()).add((row["source_id"], row["headline"]))
-    assert len(found) == GROUPS
     assert sorted(map(sorted, found.values())) == sorted(sorted(group(n)) for n in range(GROUPS))
 
 

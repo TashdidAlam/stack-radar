@@ -14,6 +14,7 @@ import httpx
 from defusedxml import ElementTree
 
 from common.download import Failure
+from common.tools import Tool, names_release
 
 MAX_HEADLINE = 300
 MAX_SNIPPET = 200
@@ -31,6 +32,12 @@ FORMATTING = re.compile(
 INVISIBLE = {0x115F, 0x1160, 0x2800, 0x3164, 0xFFA0, *range(0xFE00, 0xFE10)}
 CVE = re.compile(r"(?<![A-Za-z0-9])CVE-([0-9]{4})-([0-9]{4,19})(?![0-9])", re.IGNORECASE)
 DASHES = str.maketrans(dict.fromkeys("‐‑‒–—−", "-"))
+# With one of these a post is read as a warning, not as a release post.
+WARNING = re.compile(
+    r"\b(flaws?|bugs?|holes?|vulnerabilit(y|ies)|exploit(s|ed)?|attack(s|ed|ers?)?"
+    r"|zero-days?|hack(s|ed|ers?)?|security (fix(es)?|updates?|releases?|patch(es)?))\b",
+    re.IGNORECASE,
+)
 
 
 @dataclass
@@ -196,6 +203,20 @@ def _entry(element) -> Entry | None:
 
     cves = find_cves(*texts, *(strip_markup(t) for t in texts if "<" in t))
     return Entry(key, headline, snippet, url, date, cves, find_cves(headline, snippet))
+
+
+def drop_background_cves(entries: list[Entry], tools: list[Tool]) -> None:
+    """Rule 6: a release post names old holes further down. They are not taken.
+
+    Call it only for feeds that are not security feeds.
+    """
+    for entry in entries:
+        if (
+            not entry.shown_cves
+            and names_release(tools, entry.headline)
+            and not WARNING.search(f"{entry.headline} {entry.snippet}")
+        ):
+            entry.cves = []
 
 
 def parse(body: bytes) -> list[Entry]:

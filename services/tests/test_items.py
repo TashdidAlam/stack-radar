@@ -3,6 +3,7 @@
 from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
 
+import pytest
 from conftest import as_json, nvd
 from feedserver import rss
 
@@ -226,3 +227,51 @@ def test_every_cve_is_kept(conn, sources, feed_server, known_tools, stories):
     read(conn, known_tools)
     (story,) = stories()
     assert {c["id"] for c in story["cves"]} == set(cves)
+
+
+# Rule 6: release posts. The headlines are real, the texts are made up.
+
+RELEASE = "Kubernetes v1.38: The Lotus of the Heart"
+DEEP = "x" * 250 + " This also ends the story of CVE-2025-1974."
+
+
+@pytest.mark.parametrize(
+    ("headline", "topic", "kept"),
+    [
+        (RELEASE, "cloud", []),
+        (RELEASE, "security", ["CVE-2025-1974"]),  # a security feed
+        ("Kubernetes v1.38.1 is out", "cloud", ["CVE-2025-1974"]),  # a patch release
+        ("Flaw in Kubernetes 1.38 lets pods out", "cloud", ["CVE-2025-1974"]),  # a warning
+        ("A look back at Kubernetes", "cloud", ["CVE-2025-1974"]),  # no version
+    ],
+)
+def test_old_holes_in_a_release_post(
+    conn, sources, feed_server, known_tools, stories, headline, topic, kept
+):
+    sources.feeds("a")
+    sources["news"][0]["topic"] = topic
+    sources.save()
+    post = {"title": headline, "link": "https://example.com/post", "description": DEEP}
+    feed_server.routes["/a"] = (200, {}, rss(post))
+    read(conn, known_tools)
+    (story,) = stories()
+    assert [c["id"] for c in story["cves"]] == kept
+    if not kept:
+        assert story["urgency"] == "news"
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"title": RELEASE + " CVE-2025-1974"},
+        {"title": RELEASE, "description": "Fixes CVE-2025-1974."},
+    ],
+)
+def test_a_release_post_that_shows_a_hole_keeps_its_holes(
+    conn, sources, feed_server, known_tools, stories, fields
+):
+    sources.feeds("a")
+    feed_server.routes["/a"] = (200, {}, rss({"link": "https://example.com/post", **fields}))
+    read(conn, known_tools)
+    (story,) = stories()
+    assert [c["id"] for c in story["cves"]] == ["CVE-2025-1974"]

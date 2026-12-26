@@ -256,3 +256,50 @@ def test_nor_when_the_correction_arrives_while_the_new_item_is_matched(
     (after,) = stories()
     assert after["id"] == before["id"]
     assert len(after["items"]) == 2
+
+
+# Step 4: real headlines of two sites. https://www.bleepingcomputer.com/news/security/
+# microsoft-shares-mitigations-for-unpatched-windows-smb-flaw/ and
+# https://www.theregister.com/security/2026/12/24/apply-mitigations-now-for-this-unpatched-windows-smb-bug/5318418
+
+
+def test_the_windows_smb_hole_is_one_story(put, stories):
+    put("bleepingcomputer", "Microsoft shares mitigations for unpatched Windows SMB flaw")
+    put("theregister", "Apply mitigations now for this unpatched Windows SMB bug", hours_ago=7)
+    assert len(stories()) == 1
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        # The closest real pairs that are not joined.
+        (
+            "Alleged ShinyHunters Members Indicted as Murder-for-Hire Details Emerge",
+            "Alleged ShinyHunters Members, BreachForums Founders Indicted",
+        ),
+        (
+            "Issue with Amazon RDS for Oracle - Oracle Database December 2026 Critical Security "
+            "Patch Update (CVE-2026-127507, CVE-2026-127506, CVE-2026-127508)",
+            "Amazon RDS for Oracle now supports the December 2026 Monthly Recommended Patch",
+        ),
+        (
+            "Introducing GPT‑6.2 Cyber and cyber-critical models in Daybreak",
+            "Daybreak Red: GPT-6.2 Cyber from OpenAI is now available on Amazon Bedrock",
+        ),
+        # A roundup that mentions the hole is not the story about it.
+        (
+            "In Other News: RSA Quantum Research, Polish Energy Firms Hacked, "
+            "Unpatched Windows SMB Flaw",
+            "Apply mitigations now for this unpatched Windows SMB bug",
+        ),
+    ],
+)
+def test_close_real_headlines_stay_apart(put, stories, first, second):
+    put("a", first)
+    put("b", second)
+    assert len(stories()) == 2
+
+
+def test_words_for_a_hole_count_as_one():
+    for word in ("bug", "hole", "vulnerability", "flaw"):
+        assert grouping.words(f"Router {word}") == ["flaw", "router"]
