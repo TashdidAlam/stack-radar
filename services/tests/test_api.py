@@ -45,7 +45,12 @@ def check(response, path, status=None):
     described = CONTRACT["paths"][path]["get"]["responses"][str(status)]
     if "$ref" in described:
         described = CONTRACT["components"]["responses"][described["$ref"].rsplit("/", 1)[1]]
-    schema = _closed(described["content"]["application/json"]["schema"])
+    return fits(response.json(), described["content"]["application/json"]["schema"])
+
+
+def fits(body, schema):
+    """The body matches a schema of the contract."""
+    schema = _closed(schema)
     document = Resource(contents=_closed(CONTRACT), specification=DRAFT202012)
     registry = Registry().with_resource("urn:contract", document)
 
@@ -57,8 +62,24 @@ def check(response, path, status=None):
     validator = Draft202012Validator(
         absolute(schema), registry=registry, format_checker=Draft202012Validator.FORMAT_CHECKER
     )
-    validator.validate(response.json())
-    return response.json()
+    validator.validate(body)
+    return body
+
+
+def check_error(response, status, code):
+    """For answers no path describes (405, unknown path): the Error schema."""
+    assert response.status_code == status, response.text
+    body = fits(response.json(), {"$ref": "#/components/schemas/Error"})
+    assert body["error"]["code"] == code
+
+
+# Every address that reads data, and its path in the contract.
+DATA_PATHS = {
+    "/api/stories": "/api/stories",
+    f"/api/stories/{uuid.uuid4()}": "/api/stories/{story_id}",
+    "/api/tools": "/api/tools",
+    "/api/sources": "/api/sources",
+}
 
 
 @pytest.fixture
@@ -107,8 +128,7 @@ def test_error_answers(client, filled, monkeypatch):
     for bad in ("1", "not-a-uuid", uuid.uuid4().hex):
         answer = client.get(f"/api/stories/{bad}")
         assert check(answer, "/api/stories/{story_id}", 422)["error"]["code"] == "invalid_request"
-    unknown = client.get("/api/nothing")
-    assert unknown.status_code == 404 and unknown.json()["error"]["code"] == "not_found"
+    check_error(client.get("/api/nothing"), 404, "not_found")
     for path in ("/docs", "/openapi.json", "/api/stories/"):
         assert client.get(path).status_code == 404
 
@@ -116,9 +136,9 @@ def test_error_answers(client, filled, monkeypatch):
         raise RuntimeError("secret detail")
 
     monkeypatch.setattr(api.app, "connect", broken)
-    for path in ("/api/stories", "/api/tools", "/api/sources"):
+    for path, described in DATA_PATHS.items():
         answer = client.get(path)
-        assert check(answer, path, 500)["error"]["code"] == "internal"
+        assert check(answer, described, 500)["error"]["code"] == "internal"
         assert "secret" not in answer.text
 
 
@@ -142,7 +162,7 @@ def test_only_reading(client, conn, filled, method):
         answer = client.request(method, path)
         assert answer.status_code in (404, 405), path
         expected = "method_not_allowed" if answer.status_code == 405 else "not_found"
-        assert answer.json()["error"]["code"] == expected
+        check_error(answer, answer.status_code, expected)
     assert conn.execute(snapshot).fetchone() == before
 
 
@@ -222,8 +242,8 @@ def test_health_while_the_database_is_off(database, client, monkeypatch):
     check(client.get("/health"), "/health", 200)
     switch.off()
     check(client.get("/health"), "/health", 503)
-    for path in ("/api/stories", "/api/tools", "/api/sources"):
-        assert check(client.get(path), path, 503)["error"]["code"] == "unavailable"
+    for path, described in DATA_PATHS.items():
+        assert check(client.get(path), described, 503)["error"]["code"] == "unavailable"
     switch.on = True
     check(client.get("/health"), "/health", 200)
     switch.listener.close()

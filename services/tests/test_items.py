@@ -67,6 +67,18 @@ def test_a_corrected_headline(conn, sources, feed_server, known_tools, stories):
     assert after["items"][0]["first_seen_at"] == before["items"][0]["first_seen_at"]
 
 
+def times(found):
+    """What must not move when a feed is read again, by link."""
+    return {
+        s["items"][0]["url"]: (
+            s["items"][0]["published_at"],
+            s["items"][0]["first_seen_at"],
+            s["latest_at"],
+        )
+        for s in found
+    }
+
+
 def test_no_date_a_broken_date_and_tomorrow(conn, sources, feed_server, known_tools, stories):
     sources.feeds("a")
     feed_server.routes["/a"] = (
@@ -75,15 +87,34 @@ def test_no_date_a_broken_date_and_tomorrow(conn, sources, feed_server, known_to
         rss(item(1), item(2, pubDate="next Tuesday"), item(3, pubDate=ago(days=-1))),
     )
     read(conn, known_tools)
-    first = stories()
-    assert [s["items"][0]["published_at"] for s in first] == [None, None, None]
-    assert [s["latest_at"] for s in first] == [s["items"][0]["first_seen_at"] for s in first]
-    # Later, "tomorrow" is no longer in the future. It still doesn't count.
-    conn.execute("UPDATE items SET first_seen_at = first_seen_at - interval '2 days'")
+    first = times(stories())
+    assert len(first) == 3
+    for published_at, first_seen_at, latest_at in first.values():
+        assert published_at is None
+        assert latest_at == first_seen_at
     read(conn, known_tools)
-    again = stories()
-    assert len(again) == 3
-    assert [s["items"][0]["published_at"] for s in again] == [None, None, None]
+    assert times(stories()) == first
+
+
+def test_tomorrow_has_passed_by_the_next_read(conn, sources, feed_server, known_tools, stories):
+    sources.feeds("a")
+    date = ago(days=1)
+    feed_server.routes["/a"] = (200, {}, rss(item(1, guid="1", pubDate=date)))
+    read(conn, known_tools)
+    # As if that read had been 2 days ago, when the date was still tomorrow.
+    conn.execute(
+        "UPDATE items SET published_at = NULL, first_seen_at = first_seen_at - interval '2 days'"
+    )
+    first = times(stories())
+    read(conn, known_tools)
+    assert times(stories()) == first
+    # A correction of something else doesn't bring the date back either.
+    feed_server.routes["/a"] = (200, {}, rss(item(1, guid="1", pubDate=date, description="New")))
+    read(conn, known_tools)
+    (story,) = stories()
+    assert story["items"][0]["snippet"] == "New"
+    assert times([story]) == first
+    assert next(iter(first.values()))[0] is None
 
 
 def test_items_older_than_14_days_are_not_taken(conn, sources, feed_server, known_tools):
