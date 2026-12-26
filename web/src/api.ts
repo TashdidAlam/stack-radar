@@ -1,0 +1,96 @@
+// The answers of docs/api.yaml, as far as the app reads them.
+
+export type Topic = 'security' | 'ai' | 'cloud'
+export type Urgency = 'exploited' | 'high' | 'unknown' | 'lower' | 'news'
+export type Support = 'ended' | 'ends_soon' | 'supported' | 'unknown'
+export type Failure =
+  | 'unreachable' | 'http_error' | 'timeout' | 'too_large'
+  | 'too_many_redirects' | 'blocked_address' | 'unreadable' | 'empty'
+
+export interface Item {
+  source_id: string
+  source_name: string
+  headline: string
+  url: string
+  snippet: string
+  published_at: string | null
+  first_seen_at: string
+}
+export interface Cve {
+  id: string
+  url: string
+  urgency: Exclude<Urgency, 'news'>
+  exploited: 'yes' | 'no' | 'unknown'
+  exploited_since: string | null
+  severity: 'critical' | 'high' | 'medium' | 'low' | 'none' | 'unknown'
+  cvss_score: number | null
+  attack_probability: number | null
+}
+export interface Story {
+  id: string
+  topics: Topic[]
+  latest_at: string
+  urgency: Urgency
+  tools: string[]
+  cves: Cve[]
+  items: Item[]
+}
+export interface ToolVersion {
+  version: string
+  support: Support
+  support_ends_on: string | null
+  days_left: number | null
+}
+export interface Tool {
+  id: string
+  name: string
+  has_versions: boolean
+  versions: ToolVersion[]
+  support_checked_at: string | null
+}
+export interface Source {
+  id: string
+  name: string
+  kind: 'news' | 'facts'
+  topic: Topic | null
+  state: 'ok' | 'failed' | 'waiting'
+  failure: Failure | null
+  last_success_at: string | null
+  last_attempt_at: string | null
+}
+export interface Status {
+  last_update_at: string | null
+  pending_items: number
+  oldest_pending_since: string | null
+  out_of_date: boolean
+  sources: Source[]
+}
+export interface Data {
+  /** Null if /api/sources did not answer. */
+  status: Status | null
+  stories: Story[]
+  tools: Tool[]
+}
+
+/** Fails on anything but a good answer, so that an error never looks like an empty list. */
+async function get<T>(path: string, list: keyof T): Promise<T> {
+  const response = await fetch(path, { cache: 'no-store', signal: AbortSignal.timeout(30_000) })
+  if (!response.ok) throw new Error(`${path}: ${response.status}`)
+  const body = (await response.json()) as T
+  if (!Array.isArray(body?.[list])) throw new Error(`${path}: not the expected answer`)
+  return body
+}
+
+/** `answered` gets the status even if the rest fails. */
+export async function load(answered: (status: Status) => void): Promise<Data> {
+  // /api/stories is asked only after /api/sources has answered or failed (docs/api.yaml).
+  const status = await get<Status>('/api/sources', 'sources').catch(() => null)
+  const [{ stories }, { tools }] = await Promise.all([
+    get<{ stories: Story[] }>('/api/stories', 'stories'),
+    get<{ tools: Tool[] }>('/api/tools', 'tools'),
+  ]).catch(error => {
+    if (status) answered(status)
+    throw error
+  })
+  return { status, stories, tools }
+}

@@ -1,0 +1,215 @@
+/* The values and styles of docs/design/prototype.html */
+:root {
+  /* Follows the system. light-dark(light value, dark value) */
+  color-scheme: light dark;
+
+  /* Colours */
+  --bg: light-dark(#fbfcfc, #11171b);
+  --bg-sunk: light-dark(#edf1f2, #1b2329);
+  --ink: light-dark(#12181d, #e8edf0);
+  --ink-soft: light-dark(#4a565f, #a9b5bd);
+  --line: light-dark(#c9d1d6, #37434b);
+  --control: light-dark(#6b7780, #82909a);
+  --link: light-dark(#0a5566, #7cc8da);
+  --visited: light-dark(#5b4a78, #c3b1e1);
+  --focus: light-dark(#0b57d0, #ffd54a);
+  --exploited: light-dark(#a8121a, #ff9187);
+  --on-exploited: light-dark(#ffffff, #230504);
+  --high: light-dark(#8a3b00, #ffb066);
+  --unknown: light-dark(#3d4f8a, #aebcf5);
+
+  /* Fonts and font sizes */
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-code: ui-monospace, "SF Mono", Consolas, "Liberation Mono", monospace;
+  --text-s: 0.875rem;
+  --text-m: 1rem;
+  --text-l: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+  --leading: 1.5;
+  --leading-tight: 1.25;
+  --bold: 650;
+
+  /* Spacing */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2.5rem;
+
+  /* Widths */
+  --page: 72rem;
+  --side: 17rem;
+  --time: 6.5rem;
+  --tool: 15rem;
+  --measure: 44rem;
+  --tap: 2.75rem;
+  --thin: 1px;
+  --thick: 3px;
+  --bar: 12px;
+  --bar-line: 4px;
+  --dash: 6px;
+  --box: 1.25rem;
+}
+/* The breakpoint is 56rem. CSS variables don't work in @media. */
+
+/* ---------- Base ---------- */
+*, ::before { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-padding-block: var(--space-5); }
+body { background: var(--bg); color: var(--ink); font: var(--text-m)/var(--leading) var(--font); overflow-wrap: anywhere; }
+a { color: var(--link); text-underline-offset: 0.15em; }
+a:hover { text-decoration-thickness: var(--thick); }
+:focus-visible { outline: var(--thick) solid var(--focus); outline-offset: var(--thick); }
+ul, ol { list-style: none; }
+h1, h2, h3, h4 { line-height: var(--leading-tight); font-weight: var(--bold); text-wrap: pretty; }
+h1 { font-size: var(--text-2xl); }
+h2 { font-size: var(--text-xl); }
+b, strong { font-weight: var(--bold); }
+button, select, input { font: inherit; color: inherit; }
+button, select, input[type=search] { min-height: var(--tap); padding: var(--space-2) var(--space-3); background: var(--bg); border: var(--thin) solid var(--control); border-radius: 0; max-width: 100%; }
+button, .button { cursor: pointer; font-weight: var(--bold); }
+button:hover { background: var(--bg-sunk); }
+.button { display: inline-block; min-height: var(--tap); padding: var(--space-2) var(--space-4); background: var(--ink); color: var(--bg); border: var(--thin) solid var(--ink); text-decoration: none; }
+button.button:hover { background: var(--ink); text-decoration: underline; }
+.soft { color: var(--ink-soft); }
+.small { font-size: var(--text-s); }
+.code { font-family: var(--font-code); font-size: var(--text-s); }
+.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.wrap { max-width: var(--page); margin-inline: auto; padding-inline: var(--space-4); }
+
+/* ---------- Header ---------- */
+.skip { position: absolute; left: var(--space-4); top: -10rem; z-index: 1; }
+.skip:focus { top: var(--space-2); }
+.top { border-bottom: var(--thick) solid var(--ink); }
+.top .wrap { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-5); padding-top: var(--space-3); }
+.brand { font-size: var(--text-l); font-weight: 800; }
+.updated { margin-left: auto; font-size: var(--text-s); color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.updated.old { color: var(--ink); font-weight: var(--bold); border-bottom: var(--thick) dashed var(--unknown); }
+.top nav { display: flex; gap: var(--space-5); flex-basis: 100%; }
+.top nav a { color: var(--ink); text-decoration: none; padding-block: var(--space-2); border-bottom: var(--thick) solid transparent; }
+.top nav a:hover { border-color: var(--control); }
+.top nav a[aria-current] { font-weight: var(--bold); border-color: var(--ink); }
+main { padding-block: var(--space-5) var(--space-6); }
+main:focus, h1:focus:not(:focus-visible) { outline: none; }
+footer { border-top: var(--thin) solid var(--line); padding-block: var(--space-4) var(--space-6); font-size: var(--text-s); color: var(--ink-soft); }
+
+/* ---------- Levels: each has its own shape, colour only helps ---------- */
+/* Label: filled, thick frame, dashed frame with "?", plain text */
+.label { display: inline-block; font-size: var(--text-s); font-weight: var(--bold); line-height: var(--leading-tight); padding: var(--space-1) var(--space-2); border: var(--thick) solid transparent; }
+.label.l1 { background: var(--exploited); border-color: var(--exploited); color: var(--on-exploited); }
+.label.l2 { border-color: var(--high); color: var(--high); }
+.label.l3 { border: var(--thick) dashed var(--unknown); color: var(--unknown); }
+.label.l3::before { content: "? " / ""; }
+.label.l4 { padding-inline: 0; border-inline: 0; font-weight: 400; color: var(--ink-soft); }
+/* Bar at the left: solid, two lines, dashes, one hairline, nothing */
+.bar { position: relative; padding-left: calc(var(--bar) + var(--space-3)); }
+.bar::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: var(--bar); }
+.bar.l1::before { background: var(--exploited); }
+.bar.l2::before { border-inline: var(--bar-line) solid var(--high); }
+.bar.l3::before { background: repeating-linear-gradient(var(--unknown) 0 var(--dash), transparent var(--dash) calc(2 * var(--dash))); }
+.bar.l4::before { width: 0; border-left: var(--thin) solid var(--control); }
+
+/* ---------- The answer at the top of the news ---------- */
+.answer { padding: var(--space-4); border: var(--thin) solid var(--control); }
+.answer h1 { max-width: var(--measure); }
+.answer p, .answer ul { margin-top: var(--space-2); max-width: var(--measure); }
+.answer.l1 { background: var(--exploited); border-color: var(--exploited); color: var(--on-exploited); }
+.answer.l1 a { color: inherit; }
+.answer.l2 { border: var(--thick) solid var(--high); }
+.answer.l3 { border: var(--thick) dashed var(--unknown); }
+.answer .button { margin-top: var(--space-3); }
+.gaps { margin-top: var(--space-3); padding: var(--space-3) var(--space-4); border: var(--thick) dashed var(--unknown); }
+.gaps ul, .answer .reasons { list-style: disc; padding-left: var(--space-4); }
+.gaps button, .answer button { margin-top: var(--space-2); }
+
+/* ---------- News screen ---------- */
+.news { display: grid; gap: var(--space-6); margin-top: var(--space-5); }
+.news > * { min-width: 0; }
+.headrow { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-2) var(--space-4); padding-bottom: var(--space-2); }
+.side { display: grid; gap: var(--space-5); align-content: start; }
+.side h2 { font-size: var(--text-m); padding-bottom: var(--space-1); border-bottom: var(--thin) solid var(--ink); }
+.side li { padding-block: var(--space-2); border-bottom: var(--thin) solid var(--line); }
+.side p { margin-top: var(--space-2); }
+
+.story { display: grid; gap: var(--space-1); padding-block: var(--space-3); border-top: var(--thin) solid var(--line); }
+.story .bar { display: grid; gap: var(--space-2); justify-items: start; align-content: start; min-width: 0; }
+.story.short .bar { gap: var(--space-1); }
+.story h3, .story h4 { font-size: var(--text-l); }
+.story.short h4 { font-size: var(--text-m); }
+.story h3 a, .story h4 a { color: var(--ink); text-decoration-color: var(--control); text-decoration-thickness: var(--thin); }
+.story h3 a:visited, .story h4 a:visited { color: var(--visited); }
+.when { font-size: var(--text-s); color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.snippet { max-width: var(--measure); }
+.links { font-size: var(--text-s); display: flex; flex-wrap: wrap; gap: 0 var(--space-4); }
+.links a { display: inline-block; padding-block: var(--space-1); }
+.day { font-size: var(--text-s); padding-block: var(--space-4) var(--space-1); }
+
+/* Three facts */
+.facts { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-5); font-size: var(--text-s); }
+.facts dt { display: inline; color: var(--ink-soft); }
+.facts dd { display: inline; font-weight: var(--bold); }
+.facts .q { font-weight: var(--bold); color: var(--unknown); border-bottom: var(--thin) dashed; }
+
+.filter { display: flex; flex-wrap: wrap; }
+.filter button { margin-left: calc(-1 * var(--thin)); font-weight: 400; }
+.filter button:first-child { margin-left: 0; }
+.filter button[aria-pressed=true] { background: var(--ink); color: var(--bg); font-weight: var(--bold); }
+.filter button:focus-visible { position: relative; }
+.more { margin-top: var(--space-4); }
+
+details { border-top: var(--thin) solid var(--line); }
+details:last-of-type { border-bottom: var(--thin) solid var(--line); }
+summary { cursor: pointer; padding-block: var(--space-3); font-weight: var(--bold); }
+details > :last-child { padding-bottom: var(--space-4); }
+.key { display: grid; gap: var(--space-3); }
+.rows li { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); padding-block: var(--space-2); }
+
+/* ---------- Loading ---------- */
+.ghost { height: var(--space-4); background: var(--bg-sunk); margin-top: var(--space-4); }
+.ghost:nth-child(odd) { width: 70%; }
+
+/* ---------- Tool picker ---------- */
+.intro { max-width: var(--measure); margin-top: var(--space-2); }
+.picker { display: grid; gap: var(--space-5); margin-top: var(--space-5); }
+.picker > * { min-width: 0; }
+.find { display: grid; gap: var(--space-1); max-width: calc(1.6 * var(--tool)); margin-bottom: var(--space-3); }
+.tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--tool), 100%), 1fr)); column-gap: var(--space-5); }
+.tools li { border-top: var(--thin) solid var(--line); padding-block: var(--space-1); }
+.tools .pick { display: flex; align-items: center; gap: var(--space-3); min-height: var(--tap); cursor: pointer; }
+.tools input { width: var(--box); height: var(--box); flex: none; accent-color: var(--ink); }
+.tools input:checked + span { font-weight: var(--bold); }
+.version { display: grid; gap: var(--space-1); padding: 0 0 var(--space-3) calc(var(--box) + var(--space-3)); font-size: var(--text-s); }
+.version select { width: 100%; }
+
+/* ---------- Story and support ---------- */
+.back { display: inline-block; padding-block: var(--space-2); margin-bottom: var(--space-3); }
+.block { margin-top: var(--space-6); }
+.holes li, .written li { padding-block: var(--space-4); border-top: var(--thin) solid var(--line); }
+.holes dl { display: grid; gap: var(--space-3); margin-top: var(--space-3); }
+.holes dt { color: var(--ink-soft); font-size: var(--text-s); }
+.holes .q { font-weight: var(--bold); color: var(--unknown); border-bottom: var(--thin) dashed; }
+.lead { display: grid; gap: var(--space-3); justify-items: start; max-width: var(--measure); }
+.support { margin-top: var(--space-5); border-bottom: var(--thin) solid var(--line); }
+.support li { display: grid; gap: var(--space-1) var(--space-4); padding-block: var(--space-3); border-top: var(--thin) solid var(--line); justify-items: start; align-items: center; }
+
+/* ---------- Not in the prototype: done marks, long lists ---------- */
+/* Cards outside the window are not laid out, so that thousands of them stay fast.
+   The padding keeps the focus ring inside the card. */
+.card { content-visibility: auto; contain-intrinsic-size: auto 12rem; padding-inline: var(--space-2); margin-inline: calc(-1 * var(--space-2)); }
+.done { font-weight: 400; font-size: var(--text-s); }
+.group { margin-top: var(--space-4); }
+
+@media (min-width: 56rem) {
+  .wrap { padding-inline: var(--space-5); }
+  .top nav { flex-basis: auto; order: 1; }
+  .updated { order: 2; }
+  .news { grid-template-columns: minmax(0, 1fr) var(--side); }
+  .news > .latest, .news > .affects { grid-column: 1; }
+  .news > .side { grid-column: 2; grid-row: 1 / span 2; }
+  .story { grid-template-columns: var(--time) minmax(0, 1fr); column-gap: var(--space-4); }
+  .picker { grid-template-columns: minmax(0, 1fr) var(--side); gap: var(--space-6); }
+  .picker .side { position: sticky; top: var(--space-4); align-self: start; }
+  .holes dl { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-5); }
+  .support li { grid-template-columns: var(--tool) var(--tool) 1fr; }
+}

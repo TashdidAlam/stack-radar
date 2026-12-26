@@ -1,5 +1,5 @@
 # docker compose up --build. The passwords are dummy values for local containers.
-# No port is open on the laptop.
+# The portal is at http://localhost:8080, or at the port in WEB_PORT. No other port is open on the laptop.
 
 x-service: &service
   build:
@@ -46,6 +46,13 @@ services:
     <<: *service
     environment:
       DATABASE_URL: postgresql://radar_api:local-dummy-api@db:5432/radar
+
+  web:
+    build: web
+    init: true
+    restart: unless-stopped
+    depends_on: [api]
+    ports: ["127.0.0.1:${WEB_PORT:-8080}:8080"]
 
 volumes:
   db-data:
