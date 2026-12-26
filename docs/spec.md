@@ -88,7 +88,7 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 26. `fetcher` runs once at the start and then every hour. With `docker compose` it keeps running and does this itself. On Kubernetes a schedule starts it, and it does one run and ends. Two reads of the same feed are at least 30 minutes apart, also after a restart or a failure, or if two runs overlap; a feed that is not due is left out of the run. It sends back `ETag` and `Last-Modified`; "not changed" is a success.
 27. A source has failed if it can't be reached, answers with an error, takes over 30 seconds, sends over 10 MB, redirects more than 3 times or to a private network address, can't be read as what it should be, or is a feed without entries. The reason is logged and shown. Its old stories stay, and all other sources go on.
 28. The addresses come from the list in the brief. A deployment can replace them in its configuration, for tests with a local feed server. A request to the portal can't.
-29. An item is **pending** from the moment it is stored or corrected until `matcher` is done with it. Missing facts don't keep it pending. An item that `matcher` can't handle stays pending and doesn't block the others. A source is `ok` only once its new items are stored. The news is out of date if no feed was read successfully in the last 3 hours, or if an item has been pending for more than 1 hour.
+29. An item is **pending** from the moment it is stored or corrected until `matcher` is done with it. Missing facts don't keep it pending. An item that `matcher` can't handle is logged with its source and link, stays pending and doesn't block the others. Once its time is more than 14 days ago it no longer counts as pending, because its story would not be shown anyway. A source is `ok` only once its new items are stored. The news is out of date if no feed was read successfully in the last 3 hours, or if an item has been pending for more than 1 hour.
 
 ### Reader
 
@@ -127,13 +127,13 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 - **3a-12** NVD is not asked again for a CVE before the time in the facts table. If it refuses because of too many requests, the CVE is asked again later and stays unknown until then.
 - **3a-13** A local feed server gives in turn: no answer, a 500 error, an endless answer, an 11 MB answer, HTML instead of a feed, an empty feed, XML entities, a redirect to a private address. Each time the source is `failed` with the right reason in `/api/sources`, and the items of a healthy source still arrive.
 - **3a-14** Rule 26 holds: the log of the local feed server shows no two reads of a feed within 30 minutes, also after a restart of `fetcher`, and the second read carries `ETag` or `Last-Modified`.
-- **3a-15** Only headline, link, dates, source, feed ID, the snippet and data worked out from them are stored. No snippet is longer than 200 characters or holds formatting. No picture is stored.
+- **3a-15** Only headline, link, dates, source, feed ID, the snippet and data worked out from them are stored. The one exception is the CVE numbers found in the whole feed text (rule 6): the numbers are stored, the text is not. No snippet is longer than 200 characters or holds formatting. No picture is stored.
 - **3a-16** Three copies of `matcher` with a queue of 1,000 made-up items, one copy killed: every item is stored once and none is left in the queue. The items form clear groups (rule 15), some by CVE and some by headline, with a story count that is known beforehand. Items of one group stand next to each other in the queue, so several copies work on them at the same time. The story count and the members of each story are exactly as expected.
 - **3a-17** Support states follow rule 24. Tests include 0, 90 and 91 days left, one day after the end, `true`, `false`, and no answer. (R6)
 - **3a-18** `tools.yaml` holds the tools of rule 12. A mistake in the file (a double ID, a missing name) stops the start with a message that names the entry.
 - **3a-19** Every service logs to the terminal and runs as a non-root user. `/health` gives 503 while the database is off, and 200 again after it is back, without a restart of `api`. The database port is not open on the laptop.
 - **3a-20** `ruff check`, `ruff format --check` and `pytest` pass. The tests don't call a live site.
-- **3a-21** With `matcher` stopped and new items stored, `/api/sources` gives their number and the age of the oldest. After 1 hour (the test may set the clock) `out_of_date` is true although the feeds are read. When `matcher` is back, the number goes to 0.
+- **3a-21** With `matcher` stopped and new items stored, `/api/sources` gives their number and the age of the oldest. After 1 hour (the test may set the clock) `out_of_date` is true although the feeds are read. When `matcher` is back, the number goes to 0. With one item that always fails, all others are matched, the log names the item, and `pending_items` is 1. Once the item is older than 14 days, `pending_items` is 0, `oldest_pending_since` is null and `out_of_date` is false.
 - **3a-22** `fetcher` has a mode that does one run and ends: exit code 0 also if a source failed, not 0 if the database is off. A second run right after it, or two at once, read no feed twice.
 - **3a-23** `/api/stories` gives one consistent state: while items join stories during repeated requests, no answer lacks a story or holds one twice. With 10,000 stories the answer is complete and takes at most 5 seconds.
 
@@ -149,7 +149,7 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 - **3b-8** `<script>`, `<img onerror>` and `&lt;b&gt;` in a headline or snippet are shown as text, and nothing runs. A link that is not `http` or `https` can't be clicked. The page sends a content security policy that forbids inline scripts and scripts from other sites. (D6)
 - **3b-9** The time of the last update is always visible. Rule 32 holds, with one test each for: a failed source, a source not read yet, pending items (`matcher` stopped), news out of date, and `/api/sources` not answering. In none of them "Nothing affects your tools" stands alone.
 - **3b-10** The states of 2-6 all appear. If the API fails, the page shows an error with a button to try again, and doesn't show an empty list as "no news".
-- **3b-11** A page that was open for more than 15 minutes loads the news again when the reader comes back to it.
+- **3b-11** A page that was open for more than 15 minutes loads the news again when the reader comes back to it. On the first load and on every reload, `/api/stories` is asked only after `/api/sources` has answered or failed. A test holds back the answer of `/api/sources` and checks this for both.
 - **3b-12** A saved tool that no longer exists is ignored, and the page still works. If the browser refuses to store, the choice works until the tab closes and the page says so.
 - **3b-13** Every screen has its own address. The back button and a reload stay on the right screen. A story that is gone shows "This story is no longer available".
 - **3b-14** The look follows the prototype, and 2-7 holds for the real pages.
@@ -168,7 +168,7 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 
 ### Step 5: Platform
 
-- **5-1** `helm lint` passes. One `helm install` starts the whole portal, the database included. `fetcher` never runs twice at once, and the number of `matcher` copies is a setting.
+- **5-1** `helm lint` passes. One `helm install` starts the whole portal, the database included. Scheduled runs of `fetcher` never overlap each other. Only the first run after the install (5-9) may overlap a scheduled one, and then no feed is read twice (3a-22). The number of `matcher` copies is a setting.
 - **5-2** On every pull request these run: tests, secret scan, chart check, Terraform `fmt`, `validate` and a scanner. A red one shows on the pull request.
 - **5-3** A pull request job installs the chart on a throwaway kind cluster with the local feed server, and is green only if stories arrive in `/api/stories`. It needs no AWS.
 - **5-4** In that cluster, only `fetcher` and `matcher` reach the internet, and only the services that need it reach the database. The job tests one forbidden connection of each kind. All containers run as non-root.

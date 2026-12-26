@@ -8,8 +8,8 @@ info:
     The reader's tool choice never reaches this API. The web app loads all
     stories and does the filtering, by tool and by topic, in the browser.
 
-    Ask `/api/sources` before `/api/stories`. In the other order, news that
-    arrives in between is missing without a sign of it.
+    Ask `/api/stories` only after `/api/sources` has answered or failed. In the
+    other order, news that arrives in between is missing without a sign of it.
 
     The web server passes `/api/` on to this service, so browser and API share
     one address. `/health` is not passed on.
@@ -386,6 +386,8 @@ components:
           description: >-
             Items that are stored but not matched yet. They are missing or old
             in `/api/stories`, so above 0 don't say that nothing affects the reader.
+            Items whose time is more than 14 days ago are not counted, here and
+            in `oldest_pending_since` and `out_of_date`.
         oldest_pending_since:
           type: [string, 'null']
           format: date-time
