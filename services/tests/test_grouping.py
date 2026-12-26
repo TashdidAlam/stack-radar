@@ -4,6 +4,10 @@ import itertools
 
 import pytest
 
+from common import db
+from matcher import grouping
+from matcher.queue import process_one
+
 HEADLINE = "Hackers breach water plant control systems across Europe"
 SIMILAR = "Hackers breach control systems of water plants across Europe"
 ALSO = "Hackers breach water plant control systems"
@@ -125,12 +129,13 @@ def test_a_correction_can_move_an_item_to_another_story(client, put, stories):
     assert client.get(f"/api/stories/{together['id']}").status_code == 200
 
 
-def match_first(conn, match, headline):
-    """Put this item at the head of the queue, before older entries of it."""
+def match_while_it_waits(conn, match, corrected):
+    """Match the rest while this correction waits for another try, as after an error."""
     conn.execute(
-        "UPDATE items SET retry_at = now() - interval '1 minute' WHERE headline = %s", [headline]
+        "UPDATE items SET retry_at = now() + interval '1 hour' WHERE headline = %s", [corrected]
     )
     match()
+    conn.execute("UPDATE items SET retry_at = now() WHERE headline = %s", [corrected])
 
 
 def together(found, first, second):
@@ -143,7 +148,7 @@ def test_no_joining_through_an_item_that_waits_after_a_correction(conn, put, mat
     match()
     put("b", "Flaw CVE-2026-9999 in a phone", key="y")  # corrected, still in the old story
     put("c", "Patch for CVE-2026-9999 is out")
-    match_first(conn, match, "Patch for CVE-2026-9999 is out")
+    match_while_it_waits(conn, match, "Flaw CVE-2026-9999 in a phone")
     found = stories()
     assert not together(found, HEADLINE, "Patch for CVE-2026-9999 is out")
 
@@ -154,7 +159,7 @@ def test_an_item_that_waits_after_a_correction_blocks_nothing(conn, put, match, 
     match()
     put("b", "Attack on CVE-2026-2222 seen", key="y")  # corrected: it was the other hole
     put("c", "Fix for CVE-2026-1111 released")
-    match_first(conn, match, "Fix for CVE-2026-1111 released")
+    match_while_it_waits(conn, match, "Attack on CVE-2026-2222 seen")
     found = stories()
     assert together(found, "Router flaw CVE-2026-1111", "Fix for CVE-2026-1111 released")
     assert len(found) == 2
@@ -166,7 +171,7 @@ def test_no_block_by_headline_either(conn, put, match, stories):
     match()
     put("b", "Unrelated news about a new phone", key="y")
     put("c", HEADLINE + " today")
-    match_first(conn, match, HEADLINE + " today")
+    match_while_it_waits(conn, match, "Unrelated news about a new phone")
     assert together(stories(), HEADLINE, HEADLINE + " today")
 
 
@@ -178,3 +183,76 @@ def test_a_story_keeps_its_id_when_all_its_items_are_corrected(put, stories):
     put("b", ALSO + " now", key="y")
     (after,) = stories()
     assert after["id"] == before["id"]
+
+
+# A correction and a new item about the same thing: the story keeps its ID.
+
+SAME_STORY = {
+    "by CVE": ("Router flaw CVE-2026-1111", "Attack on CVE-2026-1111 seen"),
+    "by headline": (HEADLINE, ALSO),
+}
+
+
+@pytest.mark.parametrize("by", SAME_STORY)
+def test_a_new_item_does_not_take_the_story_over(put, stories, by):
+    first, new = SAME_STORY[by]
+    put("a", first, key="x")
+    (before,) = stories()
+    put("b", new)  # in the queue before the correction
+    put("a", first + " today", key="x")
+    (after,) = stories()
+    assert after["id"] == before["id"]
+    assert len(after["items"]) == 2
+
+
+def test_nor_when_all_its_items_are_corrected(put, stories):
+    put("a", HEADLINE, key="x")
+    put("b", ALSO, key="y")
+    (before,) = stories()
+    put("c", HEADLINE + " today")
+    put("a", HEADLINE + " now", key="x")
+    put("b", ALSO + " now", key="y")
+    (after,) = stories()
+    assert after["id"] == before["id"]
+    assert len(after["items"]) == 3
+
+
+@pytest.mark.parametrize("by", SAME_STORY)
+def test_nor_while_another_copy_holds_the_correction(
+    database, conn, put, match, stories, known_tools, by
+):
+    first, new = SAME_STORY[by]
+    put("a", first, key="x")
+    (before,) = stories()
+    put("a", first + " today", key="x")
+    put("b", new)
+    with db.connect() as other, other.transaction():
+        other.execute("SELECT * FROM items WHERE source_id = 'a' FOR UPDATE")
+        assert process_one(conn, known_tools) is False  # the new item has to wait
+    (after,) = stories()
+    assert after["id"] == before["id"]
+    assert len(after["items"]) == 2
+
+
+def test_nor_when_the_correction_arrives_while_the_new_item_is_matched(
+    database, put, stories, monkeypatch
+):
+    put("a", "Router flaw CVE-2026-1111", key="x")
+    (before,) = stories()
+    put("b", "Attack on CVE-2026-1111 seen")
+    search = grouping._by_cves
+
+    def correct_first(connection, item):
+        monkeypatch.setattr(grouping, "_by_cves", search)
+        with db.connect() as other:
+            other.execute(
+                """UPDATE items SET headline = headline || ' today', pending_since = now(),
+                       retry_at = now() WHERE source_id = 'a'"""
+            )
+        return search(connection, item)
+
+    monkeypatch.setattr(grouping, "_by_cves", correct_first)
+    stories()  # the new item is put off
+    (after,) = stories()
+    assert after["id"] == before["id"]
+    assert len(after["items"]) == 2

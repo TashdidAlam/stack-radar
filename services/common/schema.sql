@@ -40,7 +40,9 @@ CREATE TABLE items (
     retry_at      timestamptz NOT NULL DEFAULT now(),
     UNIQUE (source_id, feed_key)
 );
-CREATE INDEX items_queue ON items (retry_at, id) WHERE pending_since IS NOT NULL;
+CREATE INDEX items_queue ON items ((story_id IS NULL), retry_at, id) WHERE pending_since IS NOT NULL;
+CREATE INDEX items_corrected ON items (retry_at)
+    WHERE pending_since IS NOT NULL AND story_id IS NOT NULL;
 CREATE INDEX items_story ON items (story_id);
 CREATE INDEX items_time ON items (item_time);
 CREATE INDEX items_shown_cves ON items (shown_cves) WHERE shown_cves <> '{}';

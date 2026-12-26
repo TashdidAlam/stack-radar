@@ -83,12 +83,21 @@ def update_cisa(conn: psycopg.Connection, url: str) -> None:
             db.record(conn, "cisa", failure.reason)
             _wait(conn, "cisa", CISA_RETRY)
         return
-    with conn.transaction():
-        conn.execute("DELETE FROM kev")
-        with conn.cursor() as cursor:
-            cursor.executemany("INSERT INTO kev VALUES (%s, %s)", list(listed.items()))
-        db.record(conn, "cisa", None)
-        _wait(conn, "cisa", CISA_EVERY)
+    try:
+        with conn.transaction():
+            conn.execute("DELETE FROM kev")
+            with conn.cursor() as cursor:
+                cursor.executemany("INSERT INTO kev VALUES (%s, %s)", list(listed.items()))
+            db.record(conn, "cisa", None)
+            _wait(conn, "cisa", CISA_EVERY)
+    except Exception:
+        if conn.broken:
+            raise  # the database is off
+        log.exception("CISA: the list cannot be stored")
+        with conn.transaction():
+            db.record(conn, "cisa", "unreadable")
+            _wait(conn, "cisa", CISA_RETRY)
+        return
     log.info("CISA: %d entries", len(listed))
 
 

@@ -121,16 +121,36 @@ def _by_headline(conn, item: dict, known: list[Tool]):
     return min(best)[3] if best else None
 
 
-def place(conn, item: dict, known: list[Tool]) -> uuid.UUID:
-    """The story of this item. Call it inside the transaction that stores the answer.
+def _correction_waits(conn) -> bool:
+    """Is a corrected item still to be matched again? One that failed and waits for
+    its next try doesn't count, so it can't block the others (rule 29)."""
+    # clock_timestamp: the correction may be newer than this transaction.
+    return (
+        conn.execute(
+            """SELECT 1 FROM items WHERE pending_since IS NOT NULL AND story_id IS NOT NULL
+                   AND retry_at <= clock_timestamp() LIMIT 1"""
+        ).fetchone()
+        is not None
+    )
+
+
+def place(conn, item: dict, known: list[Tool]) -> uuid.UUID | None:
+    """The story of this item, or None if it has to wait. Call it inside the
+    transaction that stores the answer.
 
     The lock makes the copies of matcher decide one after the other, so two items
     of one story can't each start their own.
+
+    A new item waits for corrected ones. Matched before them it would not see
+    them, start a second story, and the first one would lose its ID.
     """
     conn.execute("SELECT pg_advisory_xact_lock(%s)", [GROUP_LOCK])
-    if item["shown_cves"] and (story := _by_cves(conn, item)):
-        return story
-    if story := _by_headline(conn, item, known):
+    story = _by_cves(conn, item) if item["shown_cves"] else None
+    story = story or _by_headline(conn, item, known)
+    # Asked after the searches: what they could not see is then seen here.
+    if item["story_id"] is None and _correction_waits(conn):
+        return None
+    if story:
         return story
     # A corrected item keeps the ID of its story if no matched item is left in it.
     if item["story_id"]:

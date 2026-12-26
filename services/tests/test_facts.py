@@ -237,3 +237,18 @@ def test_a_database_error_fails_only_endoflife(conn, client, sources, feed_serve
     run_once(known_tools)
     found = {t["id"]: t for t in client.get("/api/tools").json()["tools"]}
     assert found["python"]["versions"] == [] and found["go"]["versions"]
+
+
+@pytest.mark.parametrize("bad", ["CVE\u0000", "CVE\ud800"])
+def test_a_cisa_list_that_cannot_be_stored(conn, feed_server, story, bad):
+    feed_server.routes["/cisa"] = kev(CVE)
+    update(conn)
+    later(conn)
+    feed_server.routes["/cisa"] = kev(bad)
+    facts.update_cisa(conn, config.sources()["cisa"])
+    row = conn.execute(
+        "SELECT state, failure, not_before - now() AS w FROM sources WHERE id = 'cisa'"
+    ).fetchone()
+    assert (row["state"], row["failure"]) == ("failed", "unreadable")
+    assert timedelta(minutes=4) < row["w"] <= timedelta(minutes=5)
+    assert story()["urgency"] == "exploited"  # the list read before stays
