@@ -1,7 +1,9 @@
 """The urgency data: the CISA list, EPSS and NVD.
 
 Every step first takes its turn in the database, so several copies of matcher
-don't ask twice, and no transaction stays open while a source is asked.
+don't ask twice, and no transaction stays open while a source is asked. A turn
+is taken for CLAIM only; the long wait is set together with the answer, so a
+matcher that dies in between delays nothing.
 """
 
 import json
@@ -14,6 +16,7 @@ import psycopg
 from common import db
 from common.download import Failure, download
 
+CLAIM = timedelta(seconds=45)  # a download takes 30 at most
 CISA_EVERY = timedelta(hours=6)
 CISA_RETRY = timedelta(minutes=5)
 EPSS_EVERY = timedelta(days=1)
@@ -62,7 +65,7 @@ def _day(text) -> date | None:
 
 
 def update_cisa(conn: psycopg.Connection, url: str) -> None:
-    if not _take_turn(conn, "cisa", CISA_EVERY):
+    if not _take_turn(conn, "cisa", CLAIM):
         return
     try:
         data = _json(url)
@@ -85,6 +88,7 @@ def update_cisa(conn: psycopg.Connection, url: str) -> None:
         with conn.cursor() as cursor:
             cursor.executemany("INSERT INTO kev VALUES (%s, %s)", list(listed.items()))
         db.record(conn, "cisa", None)
+        _wait(conn, "cisa", CISA_EVERY)
     log.info("CISA: %d entries", len(listed))
 
 
@@ -102,7 +106,7 @@ def update_epss(conn: psycopg.Connection, template: str) -> None:
                 SELECT cve FROM cve_facts WHERE epss_next <= now() AND cve IN ({SHOWN})
                 ORDER BY epss_next, cve DESC LIMIT %s FOR UPDATE SKIP LOCKED)
             RETURNING cve""",
-        [EPSS_EVERY, EPSS_BATCH],
+        [CLAIM, EPSS_BATCH],
     ).fetchall()
     if not due:
         return
@@ -124,7 +128,10 @@ def update_epss(conn: psycopg.Connection, template: str) -> None:
         return
     with conn.transaction():
         for cve in cves:
-            conn.execute("UPDATE cve_facts SET epss = %s WHERE cve = %s", [found.get(cve), cve])
+            conn.execute(
+                "UPDATE cve_facts SET epss = %s, epss_next = now() + %s WHERE cve = %s",
+                [found.get(cve), EPSS_EVERY, cve],
+            )
         db.record(conn, "epss", None)
     log.info("EPSS: asked %d, got %d", len(cves), len(found))
 
@@ -154,7 +161,7 @@ def update_nvd(conn: psycopg.Connection, template: str) -> None:
         return
     row = conn.execute(
         f"UPDATE cve_facts SET nvd_next = now() + %s WHERE cve = ({pick}) RETURNING cve, score",
-        [NVD_UNKNOWN_EVERY],
+        [CLAIM],
     ).fetchone()
     if not row:
         return

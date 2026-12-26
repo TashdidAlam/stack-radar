@@ -179,3 +179,19 @@ def test_a_cve_far_down_in_the_text(conn, sources, feed_server, known_tools, sto
     facts.update(conn, config.sources())
     assert {s["urgency"] for s in stories()} == {"high"}
     assert tools.load()  # the list used above is the real one
+
+
+def test_block_tags_in_a_headline_become_a_space():
+    titles = ["Redis<br>Patch", "<p>One</p><p>Two</p>", "<ul><li>A</li><li>B</li></ul>",
+              "<div>Up</div>Down", "Co<b>de</b>"]  # fmt: skip
+    entries = feeds.parse(rss(*[item(n) | {"title": title} for n, title in enumerate(titles)]))
+    assert [e.headline for e in entries] == ["Redis Patch", "One Two", "A B", "Up Down", "Code"]
+
+
+def test_every_cve_is_kept(conn, sources, feed_server, known_tools, stories):
+    sources.feeds("a")
+    cves = [f"CVE-2026-{n}" for n in range(9000, 10500)]
+    feed_server.routes["/a"] = (200, {}, rss(item(1, description="x " + " ".join(cves))))
+    read(conn, known_tools)
+    (story,) = stories()
+    assert {c["id"] for c in story["cves"]} == set(cves)

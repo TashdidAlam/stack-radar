@@ -3,6 +3,7 @@
 import json
 import logging
 
+import psycopg
 from psycopg.types.json import Jsonb
 
 from common import db
@@ -43,9 +44,15 @@ def update(tools: list[Tool], template: str) -> None:
                 failure = error.reason
                 log.warning("endoflife.date, %s: %s", tool.eol, error)
                 continue
-            conn.execute(
-                """INSERT INTO releases VALUES (%s, %s, now()) ON CONFLICT (tool_id)
-                   DO UPDATE SET versions = excluded.versions, checked_at = now()""",
-                [tool.id, Jsonb(versions)],
-            )
+            try:
+                conn.execute(
+                    """INSERT INTO releases VALUES (%s, %s, now()) ON CONFLICT (tool_id)
+                       DO UPDATE SET versions = excluded.versions, checked_at = now()""",
+                    [tool.id, Jsonb(versions)],
+                )
+            except psycopg.Error as error:
+                if conn.broken:
+                    raise  # the database is off: the run fails
+                failure = "unreadable"
+                log.warning("endoflife.date, %s: %s", tool.eol, error)
         db.record(conn, "endoflife", failure)

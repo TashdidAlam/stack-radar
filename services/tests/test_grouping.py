@@ -123,3 +123,58 @@ def test_a_correction_can_move_an_item_to_another_story(client, put, stories):
     assert len(apart) == 2
     assert together["id"] in {s["id"] for s in apart}
     assert client.get(f"/api/stories/{together['id']}").status_code == 200
+
+
+def match_first(conn, match, headline):
+    """Put this item at the head of the queue, before older entries of it."""
+    conn.execute(
+        "UPDATE items SET retry_at = now() - interval '1 minute' WHERE headline = %s", [headline]
+    )
+    match()
+
+
+def together(found, first, second):
+    return any({first, second} <= {i["headline"] for i in s["items"]} for s in found)
+
+
+def test_no_joining_through_an_item_that_waits_after_a_correction(conn, put, match, stories):
+    put("a", HEADLINE, key="x")
+    put("b", ALSO, key="y")
+    match()
+    put("b", "Flaw CVE-2026-9999 in a phone", key="y")  # corrected, still in the old story
+    put("c", "Patch for CVE-2026-9999 is out")
+    match_first(conn, match, "Patch for CVE-2026-9999 is out")
+    found = stories()
+    assert not together(found, HEADLINE, "Patch for CVE-2026-9999 is out")
+
+
+def test_an_item_that_waits_after_a_correction_blocks_nothing(conn, put, match, stories):
+    put("a", "Router flaw CVE-2026-1111", key="x")
+    put("b", "Attack on CVE-2026-1111 seen", key="y")
+    match()
+    put("b", "Attack on CVE-2026-2222 seen", key="y")  # corrected: it was the other hole
+    put("c", "Fix for CVE-2026-1111 released")
+    match_first(conn, match, "Fix for CVE-2026-1111 released")
+    found = stories()
+    assert together(found, "Router flaw CVE-2026-1111", "Fix for CVE-2026-1111 released")
+    assert len(found) == 2
+
+
+def test_no_block_by_headline_either(conn, put, match, stories):
+    put("a", HEADLINE, key="x")
+    put("b", ALSO, key="y")
+    match()
+    put("b", "Unrelated news about a new phone", key="y")
+    put("c", HEADLINE + " today")
+    match_first(conn, match, HEADLINE + " today")
+    assert together(stories(), HEADLINE, HEADLINE + " today")
+
+
+def test_a_story_keeps_its_id_when_all_its_items_are_corrected(put, stories):
+    put("a", HEADLINE, key="x")
+    put("b", ALSO, key="y")
+    (before,) = stories()
+    put("a", HEADLINE + " now", key="x")
+    put("b", ALSO + " now", key="y")
+    (after,) = stories()
+    assert after["id"] == before["id"]

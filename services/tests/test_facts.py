@@ -193,3 +193,47 @@ def test_support_dates(conn, client, sources, feed_server, known_tools):
     assert "/eol/kubernetes.json" not in feed_server.paths()
     assert "/eol/python.json" in feed_server.paths()
     assert date.fromisoformat(kubernetes["versions"][1]["support_ends_on"]) > today
+
+
+class Killed(BaseException):
+    """Stands for a matcher that dies while it waits for an answer."""
+
+
+WAITS = {
+    "cisa": "SELECT not_before - now() AS w FROM sources WHERE id = 'cisa'",
+    "epss": "SELECT epss_next - now() AS w FROM cve_facts",
+    "nvd": "SELECT nvd_next - now() AS w FROM cve_facts",
+}
+
+
+@pytest.mark.parametrize("source", WAITS)
+def test_a_request_that_never_finished_is_made_again_soon(conn, story, monkeypatch, source):
+    def die(url):
+        raise Killed
+
+    monkeypatch.setattr(facts, "_json", die)
+    step = getattr(facts, f"update_{source}")
+    with pytest.raises(Killed):
+        step(conn, config.sources()[source])
+    wait = conn.execute(WAITS[source]).fetchone()["w"]
+    # Long enough for a download that is still running, and not much longer.
+    assert timedelta(seconds=30) < wait <= timedelta(minutes=1)
+
+
+def test_an_answer_sets_the_long_wait(conn, feed_server, story):
+    feed_server.routes.update({"/cisa": kev(), "/epss": epss(0.01)})
+    update(conn)
+    cisa = conn.execute(WAITS["cisa"]).fetchone()["w"]
+    assert timedelta(hours=5, minutes=59) < cisa <= timedelta(hours=6)
+    scores = conn.execute(WAITS["epss"]).fetchone()["w"]
+    assert timedelta(hours=23) < scores <= timedelta(days=1)
+
+
+def test_a_database_error_fails_only_endoflife(conn, client, sources, feed_server, known_tools):
+    sources.feeds()
+    # A NUL character can't be stored.
+    feed_server.routes["/eol/python.json"] = as_json([{"cycle": "3\u0000", "eol": False}])
+    feed_server.routes["/eol/go.json"] = as_json([{"cycle": "1.26", "eol": False}])
+    run_once(known_tools)
+    found = {t["id"]: t for t in client.get("/api/tools").json()["tools"]}
+    assert found["python"]["versions"] == [] and found["go"]["versions"]

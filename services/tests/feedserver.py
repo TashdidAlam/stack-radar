@@ -19,7 +19,6 @@ class FeedServer:
     def __init__(self):
         self.routes = {}  # path -> (status, headers, body) or a function(handler)
         self.log = []  # (path with query, headers, time)
-        self.stopping = threading.Event()
         owner = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -58,6 +57,5 @@ class FeedServer:
         return [path.split("?")[0] for path, _, _ in self.log]
 
     def close(self):
-        self.stopping.set()
         self.server.shutdown()
         self.server.server_close()

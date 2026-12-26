@@ -1,6 +1,5 @@
 """tools.yaml: loading it, and finding its tools in a text (rules 7 to 10)."""
 
-import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -40,7 +39,7 @@ def _strings(entry: dict, key: str, label: str) -> list[str]:
 
 
 def load(path: str | Path | None = None) -> list[Tool]:
-    path = Path(path or os.environ.get("TOOLS_FILE") or DEFAULT_FILE)
+    path = Path(path or DEFAULT_FILE)
     entries = yaml.safe_load(path.read_text(encoding="utf-8"))
     if not isinstance(entries, list) or not entries:
         raise ToolFileError(f"{path}: must be a list of tools")

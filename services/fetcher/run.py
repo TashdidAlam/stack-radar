@@ -97,9 +97,9 @@ def read_feed(feed: dict) -> None:
         except Failure as failure:
             db.record(conn, feed["id"], failure.reason)
             log.warning("%s failed: %s", feed["id"], failure)
-        except psycopg.OperationalError:
-            raise  # the database is off: the run fails
         except Exception:
+            if conn.broken:
+                raise  # the database is off: the run fails
             db.record(conn, feed["id"], "unreadable")
             log.exception("%s failed", feed["id"])
 

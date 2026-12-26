@@ -18,12 +18,12 @@ from common.download import Failure
 MAX_HEADLINE = 300
 MAX_SNIPPET = 200
 MAX_MARKUP = 500_000  # characters of one field that are cleaned
-MAX_CVES = 1000
+MAX_URL = 2000
 BLOCK_TAGS = {"address", "article", "blockquote", "br", "dd", "div", "dt", "h1", "h2", "h3",
               "h4", "h5", "h6", "hr", "li", "ol", "p", "pre", "section", "table", "td", "th",
               "tr", "ul"}  # fmt: skip
 FORMATTING = re.compile(
-    r"</?(?:a|b|br|code|div|em|font|h[1-6]|i|li|mark|p|small|span|strong|sub|sup|u|ul)"
+    r"</?(a|b|br|code|div|em|font|h[1-6]|i|li|mark|p|small|span|strong|sub|sup|u|ul)"
     r"(?:\s[^<>]*)?/?>",
     re.IGNORECASE,
 )
@@ -74,9 +74,13 @@ def strip_markup(text: str) -> str:
     return "".join(parser.parts)
 
 
+def _without_tag(match: re.Match) -> str:
+    return " " if match[1].lower() in BLOCK_TAGS else ""
+
+
 def plain(text: str, limit: int) -> str:
     """Rule 3: no formatting, control or invisible characters, and not too long."""
-    text = FORMATTING.sub("", text)
+    text = FORMATTING.sub(_without_tag, text)
     kept = []
     for char in text:
         if char.isspace():
@@ -94,13 +98,13 @@ def find_cves(*texts: str) -> list[str]:
     for text in texts:
         for year, number in CVE.findall(text.translate(DASHES)):
             found.add(f"CVE-{year}-{number}")
-    return sorted(found)[:MAX_CVES]
+    return sorted(found)
 
 
 def clean_url(link: str) -> str | None:
     """An http or https link without utm_ parameters, or None."""
     link = link.strip()
-    if not link or len(link) > 2000 or any(c.isspace() or not c.isprintable() for c in link):
+    if not link or len(link) > MAX_URL or any(c.isspace() or not c.isprintable() for c in link):
         return None
     try:
         parts = urlsplit(link)
@@ -110,7 +114,9 @@ def clean_url(link: str) -> str | None:
         if "utm_" in query.lower():
             pairs = parse_qsl(query, keep_blank_values=True)
             query = urlencode([p for p in pairs if not p[0].lower().startswith("utm_")])
-        return str(httpx.URL(urlunsplit(parts._replace(query=query))))
+        url = str(httpx.URL(urlunsplit(parts._replace(query=query))))
+        # Percent-encoding can make it many times longer.
+        return url if len(url) <= MAX_URL else None
     except (ValueError, httpx.InvalidURL):
         return None
 
@@ -145,6 +151,13 @@ def _text(element) -> str:
         return ""
 
 
+def _key(kind: str, value: str) -> str:
+    """The key is in a unique index, which takes no long values."""
+    if len(value) > 500:
+        value = hashlib.sha256(value.encode()).hexdigest()
+    return f"{kind}:{value}"
+
+
 def _entry(element) -> Entry | None:
     fields: dict[str, str] = {}
     link = ""
@@ -173,12 +186,7 @@ def _entry(element) -> Entry | None:
     snippet = plain(strip_markup(body), MAX_SNIPPET)
 
     feed_id = (fields.get("guid") or fields.get("id") or "").strip().replace("\x00", "")
-    if feed_id:
-        if len(feed_id) > 500:
-            feed_id = hashlib.sha256(feed_id.encode()).hexdigest()
-        key = f"id:{feed_id}"
-    else:
-        key = f"link:{url.split('#', 1)[0]}"
+    key = _key("id", feed_id) if feed_id else _key("link", url.split("#", 1)[0])
 
     date = None
     for name in ("pubdate", "published", "date", "updated"):

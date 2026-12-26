@@ -3,7 +3,6 @@
 from datetime import date
 
 ORDER = ["exploited", "high", "unknown", "lower", "news"]
-SUPPORT_ORDER = ["ended", "ends_soon", "unknown", "supported"]
 
 
 def severity(score: float | None) -> str:

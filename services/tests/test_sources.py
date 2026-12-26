@@ -2,11 +2,13 @@
 
 import gzip
 import os
+import random
 import subprocess
 import sys
 import time
 from pathlib import Path
 
+import psycopg
 import pytest
 from feedserver import rss
 
@@ -158,3 +160,75 @@ def test_two_runs_at_once_read_nothing_twice(sources, feed_server, database):
         assert run.returncode == 0, output
     feeds = [p for p in feed_server.paths() if p in ("/a", "/b", "/c")]
     assert sorted(feeds) == ["/a", "/b", "/c"]
+
+
+def long_link():
+    """1500 different characters outside ASCII: 13,500 once they are percent-encoded."""
+    letters = random.Random(1)
+    return "https://example.com/" + "".join(
+        chr(letters.randrange(0x4E00, 0x9FFF)) for _ in range(1500)
+    )
+
+
+def test_a_link_that_grows_when_encoded(conn, sources, feed_server, known_tools):
+    sources.feeds("a")
+    feed_server.routes["/a"] = (
+        200,
+        {},
+        rss(
+            {"title": "Long link", "link": long_link()},
+            {"title": "Short", "link": "https://e.com/"},
+        ),
+    )
+    run_once(known_tools)
+    rows = conn.execute("SELECT headline FROM items").fetchall()
+    assert [r["headline"] for r in rows] == ["Short"]
+    assert conn.execute("SELECT state FROM sources WHERE id = 'a'").fetchone()["state"] == "ok"
+
+
+def test_a_long_link_within_the_limit_is_stored_once(conn, sources, feed_server, known_tools):
+    sources.feeds("a")
+    link = "https://example.com/" + "x" * 1900
+    feed_server.routes["/a"] = (200, {}, rss({"title": "Long", "link": link}))
+    run_once(known_tools)
+    conn.execute("UPDATE sources SET not_before = 'epoch'")
+    run_once(known_tools)
+    row = conn.execute("SELECT count(*) AS n, max(length(feed_key)) AS k FROM items").fetchone()
+    assert row["n"] == 1 and row["k"] <= 505
+
+
+def refuse(conn, action):
+    """The database does `action` when the item with the headline "boom" is stored."""
+    conn.execute(
+        f"CREATE FUNCTION boom() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN {action}; "
+        "RETURN NEW; END $$"
+    )
+    conn.execute(
+        """CREATE TRIGGER boom BEFORE INSERT ON items FOR EACH ROW
+           WHEN (NEW.headline = 'boom') EXECUTE FUNCTION boom()"""
+    )
+
+
+BOOM = (200, {}, rss({"title": "boom", "link": "https://example.com/boom"}))
+
+
+def test_a_database_error_fails_only_that_source(conn, sources, feed_server, known_tools):
+    sources.feeds("broken", "healthy")
+    feed_server.routes.update({"/broken": BOOM, "/healthy": GOOD})
+    # This class of error is an OperationalError in psycopg, like a lost connection.
+    refuse(conn, "RAISE program_limit_exceeded")
+    run_once(known_tools)
+    query = "SELECT id, state, failure FROM sources WHERE id IN ('broken', 'healthy') ORDER BY id"
+    assert [(r["state"], r["failure"]) for r in conn.execute(query)] == [
+        ("failed", "unreadable"),
+        ("ok", None),
+    ]
+    assert conn.execute("SELECT count(*) AS n FROM items").fetchone()["n"] == 1
+
+
+def test_a_lost_connection_fails_the_run(conn, sources, feed_server, known_tools):
+    sources.feeds("broken")
+    feed_server.routes["/broken"] = BOOM
+    refuse(conn, "PERFORM pg_terminate_backend(pg_backend_pid())")
+    with pytest.raises(psycopg.OperationalError):
+        run_once(known_tools)

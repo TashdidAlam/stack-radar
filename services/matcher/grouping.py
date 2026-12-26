@@ -60,12 +60,16 @@ def _fit(item: dict, other: dict, known: list[Tool]) -> float:
 
 
 def _by_cves(conn, item: dict):
-    """Rule 13: a story that names exactly the same set of CVEs."""
+    """Rule 13: a story that names exactly the same set of CVEs.
+
+    An item that waits after a correction is not a member until it is matched again.
+    """
     row = conn.execute(
         """SELECT story_id FROM items
-           WHERE id <> %(id)s AND story_id IN (
+           WHERE id <> %(id)s AND pending_since IS NULL AND story_id IN (
                SELECT story_id FROM items
-               WHERE shown_cves = %(cves)s AND shown_cves <> '{}' AND id <> %(id)s)
+               WHERE shown_cves = %(cves)s AND shown_cves <> '{}' AND id <> %(id)s
+                 AND pending_since IS NULL)
            GROUP BY story_id
            HAVING max(item_time) >= now() - interval '14 days'
               AND bool_and(shown_cves = '{}' OR shown_cves = %(cves)s)
@@ -82,7 +86,8 @@ def _by_headline(conn, item: dict, known: list[Tool]):
         return None
     near = conn.execute(
         """SELECT DISTINCT story_id FROM items
-           WHERE story_id IS NOT NULL AND id <> %(id)s AND source_id <> %(source)s
+           WHERE story_id IS NOT NULL AND pending_since IS NULL AND id <> %(id)s
+             AND source_id <> %(source)s
              AND item_time BETWEEN %(time)s - interval '48 hours'
                                AND %(time)s + interval '48 hours'
              AND words && %(words)s::text[] AND numbers = %(numbers)s::text[]
@@ -102,7 +107,8 @@ def _by_headline(conn, item: dict, known: list[Tool]):
     stories: dict = {}
     for other in conn.execute(
         """SELECT story_id, source_id, headline, snippet, shown_cves, item_time, first_seen_at
-           FROM items WHERE story_id = ANY(%s) AND id <> %s""",
+           FROM items
+           WHERE story_id = ANY(%s) AND id <> %s AND pending_since IS NULL""",
         [[row["story_id"] for row in near], item["id"]],
     ):
         stories.setdefault(other["story_id"], []).append(other)
@@ -126,10 +132,11 @@ def place(conn, item: dict, known: list[Tool]) -> uuid.UUID:
         return story
     if story := _by_headline(conn, item, known):
         return story
-    # A corrected item that is alone keeps the ID of its story.
+    # A corrected item keeps the ID of its story if no matched item is left in it.
     if item["story_id"]:
         shared = conn.execute(
-            "SELECT 1 FROM items WHERE story_id = %s AND id <> %s LIMIT 1",
+            """SELECT 1 FROM items
+               WHERE story_id = %s AND id <> %s AND pending_since IS NULL LIMIT 1""",
             [item["story_id"], item["id"]],
         ).fetchone()
         if not shared:
