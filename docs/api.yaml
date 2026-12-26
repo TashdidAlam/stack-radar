@@ -1,0 +1,459 @@
+openapi: 3.1.0
+info:
+  title: Stack Radar API
+  version: 1.0.0
+  description: |
+    Read-only. The rules behind the values are in docs/spec.md.
+
+    The reader's tool choice never reaches this API. The web app loads the
+    stories with `with_tools=true` and picks out the reader's own.
+
+    The web server passes `/api/` on to this service, so browser and API share
+    one address. `/health` is not passed on.
+
+    Every error has the form of `Error`. A method other than GET gets 405 with
+    the code `method_not_allowed`, an unknown path gets 404 with `not_found`.
+    Unknown query parameters are ignored.
+
+    All text is plain text and comes from other sites. Show it as text, never
+    as HTML. All times are UTC.
+servers:
+  - url: /
+
+paths:
+  /api/stories:
+    get:
+      operationId: listStories
+      summary: Stories of the last 14 days, newest first
+      description: |
+        Ordered by `latest_at`, newest first, then by `id`. To get all stories,
+        repeat the request with `cursor` until `next_cursor` is null. If news
+        arrives in between, a story can come twice; keep one per `id`.
+      parameters:
+        - name: topic
+          in: query
+          description: Only stories that have this topic. Without it, all topics.
+          schema:
+            $ref: '#/components/schemas/Topic'
+        - name: with_tools
+          in: query
+          description: If true, only stories that affect at least one known tool.
+          schema:
+            type: boolean
+            default: false
+        - name: limit
+          in: query
+          description: Stories per page.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: cursor
+          in: query
+          description: >-
+            The `next_cursor` of the page before. Send the same `topic` and
+            `with_tools` with it.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+      responses:
+        '200':
+          description: One page of stories. The list can be empty.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoryPage'
+        '422':
+          $ref: '#/components/responses/InvalidRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+
+  /api/stories/{story_id}:
+    get:
+      operationId: getStory
+      summary: One story
+      parameters:
+        - name: story_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The story.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Story'
+        '404':
+          description: >-
+            No such story, it is older than 14 days, or its items moved to
+            another story after a correction.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: not_found
+                  message: This story does not exist.
+        '422':
+          $ref: '#/components/responses/InvalidRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+
+  /api/tools:
+    get:
+      operationId: listTools
+      summary: All known tools, with their versions and support dates
+      description: Ordered by name. Not paged, there are about 40.
+      responses:
+        '200':
+          description: All tools.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ToolList'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+
+  /api/sources:
+    get:
+      operationId: listSources
+      summary: How fresh the news is, and which sources failed
+      responses:
+        '200':
+          description: All sources, news first, then facts, each ordered by name.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SourceStatus'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+
+  /health:
+    get:
+      operationId: getHealth
+      summary: Is the service up and does the database answer
+      responses:
+        '200':
+          description: Yes.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    const: ok
+        '503':
+          $ref: '#/components/responses/Unavailable'
+
+components:
+  responses:
+    InvalidRequest:
+      description: A parameter has a wrong type or value, or the cursor can't be read.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: invalid_request
+              message: limit must be between 1 and 200.
+    InternalError:
+      description: Something went wrong. The message holds no internal details.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: internal
+              message: Something went wrong.
+    Unavailable:
+      description: The database doesn't answer. Try again later.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: unavailable
+              message: The data is not available right now.
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum: [invalid_request, not_found, method_not_allowed, internal, unavailable]
+            message:
+              type: string
+              description: One plain sentence.
+
+    Topic:
+      type: string
+      enum: [security, ai, cloud]
+
+    StoryPage:
+      type: object
+      required: [stories, next_cursor]
+      properties:
+        stories:
+          type: array
+          items:
+            $ref: '#/components/schemas/Story'
+        next_cursor:
+          type: [string, 'null']
+          description: Null on the last page.
+
+    Story:
+      type: object
+      required: [id, topics, latest_at, urgency, tools, cves, items]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Stays the same when items join or are corrected.
+        topics:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Topic'
+        latest_at:
+          type: string
+          format: date-time
+          description: >-
+            Time of the newest item: its `published_at`, or its
+            `first_seen_at` if that is null.
+        urgency:
+          $ref: '#/components/schemas/Urgency'
+        tools:
+          type: array
+          description: IDs of the tools this story affects, as in `/api/tools`. Can be empty.
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/ToolId'
+        cves:
+          type: array
+          description: The security holes it names, most urgent first. Can be empty.
+          items:
+            $ref: '#/components/schemas/Cve'
+        items:
+          type: array
+          description: >-
+            Everything written about it, the earliest first. The card shows the
+            headline, link and snippet of the first one.
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/Item'
+
+    Urgency:
+      type: string
+      description: From most to least urgent, in this order.
+      enum: [exploited, high, unknown, lower, news]
+
+    Item:
+      type: object
+      required: [source_id, source_name, headline, url, snippet, published_at, first_seen_at]
+      properties:
+        source_id:
+          type: string
+          description: As in `/api/sources`.
+        source_name:
+          type: string
+        headline:
+          type: string
+          minLength: 1
+          maxLength: 300
+        url:
+          type: string
+          format: uri
+          pattern: '^https?://'
+        snippet:
+          type: string
+          maxLength: 200
+          description: Empty if the feed has none.
+        published_at:
+          type: [string, 'null']
+          format: date-time
+          description: Null if the feed gives no usable date. Show "date unknown".
+        first_seen_at:
+          type: string
+          format: date-time
+
+    Cve:
+      type: object
+      required: [id, url, urgency, exploited, exploited_since, severity, cvss_score, attack_probability]
+      properties:
+        id:
+          type: string
+          pattern: '^CVE-[0-9]{4}-[0-9]{4,}$'
+        url:
+          type: string
+          format: uri
+          description: The page about it at NVD.
+        urgency:
+          type: string
+          description: The level of this one security hole.
+          enum: [exploited, high, unknown, lower]
+        exploited:
+          type: string
+          description: Do attackers already use it, says CISA.
+          enum: ['yes', 'no', unknown]
+        exploited_since:
+          type: [string, 'null']
+          format: date
+          description: The day CISA put it on the list. Null unless `exploited` is "yes".
+        severity:
+          type: string
+          enum: [critical, high, medium, low, none, unknown]
+          description: '"none" means the score is 0.0. A missing score is "unknown".'
+        cvss_score:
+          type: [number, 'null']
+          minimum: 0
+          maximum: 10
+          description: Null exactly when `severity` is "unknown".
+        attack_probability:
+          type: [number, 'null']
+          minimum: 0
+          maximum: 1
+          description: >-
+            Chance of an attack in the next 30 days, says EPSS. 0.12 is 12%.
+            Null means unknown.
+
+    ToolId:
+      type: string
+      pattern: '^[a-z0-9][a-z0-9-]*$'
+      maxLength: 50
+      description: Never changes, because browsers save it.
+
+    ToolList:
+      type: object
+      required: [tools]
+      properties:
+        tools:
+          type: array
+          items:
+            $ref: '#/components/schemas/Tool'
+
+    Tool:
+      type: object
+      required: [id, name, has_versions, versions, support_checked_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/ToolId'
+        name:
+          type: string
+        has_versions:
+          type: boolean
+          description: False if a version doesn't matter for this tool. Then `versions` is empty.
+        versions:
+          type: array
+          description: >-
+            Newest first. Empty with `has_versions` true means that the versions
+            could not be read yet; say "unknown", not "supported".
+          items:
+            $ref: '#/components/schemas/ToolVersion'
+        support_checked_at:
+          type: [string, 'null']
+          format: date-time
+          description: Last time the support dates were read. Null if never, or without versions.
+
+    ToolVersion:
+      type: object
+      required: [version, support, support_ends_on, days_left]
+      properties:
+        version:
+          type: string
+          description: The release line, such as "1.35" or "17".
+        support:
+          type: string
+          enum: [ended, ends_soon, supported, unknown]
+        support_ends_on:
+          type: [string, 'null']
+          format: date
+          description: >-
+            Last day of support. Null with "supported" means no end date is
+            announced, with "ended" that the date is not known.
+        days_left:
+          type: [integer, 'null']
+          description: >-
+            Days from today (UTC) to `support_ends_on`. 0 on the last day,
+            negative after it, null without a date.
+
+    SourceStatus:
+      type: object
+      required: [last_update_at, out_of_date, sources]
+      properties:
+        last_update_at:
+          type: [string, 'null']
+          format: date-time
+          description: Last time a news feed was read successfully. Null before the first time.
+        out_of_date:
+          type: boolean
+          description: True if that was more than 3 hours ago, or never.
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/Source'
+
+    Source:
+      type: object
+      required: [id, name, kind, topic, state, failure, last_success_at, last_attempt_at]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [news, facts]
+        topic:
+          description: The topic of a news feed. Null for facts.
+          oneOf:
+            - $ref: '#/components/schemas/Topic'
+            - type: 'null'
+        state:
+          type: string
+          enum: [ok, failed, waiting]
+          description: How the last attempt ended. "waiting" means it was never tried.
+        failure:
+          type: [string, 'null']
+          enum:
+            - unreachable
+            - http_error
+            - timeout
+            - too_large
+            - too_many_redirects
+            - blocked_address
+            - unreadable
+            - empty
+            - null
+          description: Null unless `state` is "failed".
+        last_success_at:
+          type: [string, 'null']
+          format: date-time
+        last_attempt_at:
+          type: [string, 'null']
+          format: date-time

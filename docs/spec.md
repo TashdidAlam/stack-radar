@@ -1,0 +1,192 @@
+# Spec
+
+The rules of the portal, then the acceptance criteria per step. The owner's decisions are in `brief.md`. The endpoints are in `api.yaml`. All times are UTC inside the system; the web app shows the reader's local time.
+
+## Words
+
+- **Item**: one entry of one feed. **Story**: one or more items about the same thing, shown as one card.
+- **Time of an item**: the date in the feed. If there is none, it can't be read, or it is more than 1 hour in the future, it is the time we first saw the item, and the card says "date unknown, first seen ...".
+- **Time of a story**: the time of its newest item.
+
+## Rules
+
+### Items
+
+1. An item is identified by its source and its feed ID. Without a feed ID, the link counts, without `utm_` parameters and without the part after `#`.
+2. The same item again changes nothing. If its headline, snippet, link or feed date changed (a correction), the item is updated in place, and its tools, CVEs and story are worked out again. There is never a second copy. The time we first saw it stays.
+3. Headline and snippet are plain text: formatting, control characters and invisible characters are removed. A headline has at most 300 characters, a snippet at most 200, the "…" included.
+4. An item without a headline or without an `http` or `https` link is skipped. The rest of the feed is used.
+5. Items older than 14 days are not taken from a feed. Stories older than 14 days are not shown. Stored items stay, so an old item without a date can't come back as new.
+
+### Topics
+
+6. An item has the topic of its feed: `security`, `ai` or `cloud`. An item that names a CVE is also `security`. A story has all topics of its items.
+
+### When a story affects a tool
+
+7. A story affects a tool if the headline or the kept snippet of one of its items names it. Names and other spellings come from `tools.yaml`. Only whole words count; upper and lower case don't matter.
+8. **A name that is also a normal word** (Go, Rust, React, Helm) is marked in `tools.yaml`. It counts only with this exact capital letter and a version number right after it ("Go 1.26"), or inside a longer spelling from `tools.yaml` ("Go compiler", "Golang").
+9. Text covered by one of the tool's "must not match" phrases doesn't count. The same name elsewhere in the text still does.
+10. The longest name wins: "GitHub Actions" is GitHub Actions, not GitHub as well.
+11. The reader's version doesn't filter stories. It is used for support dates only.
+12. `tools.yaml` starts with: AWS, Amazon EC2, Amazon EKS, Amazon RDS, Amazon S3, AWS Lambda, Azure, Google Cloud, Kubernetes, Docker, containerd, Helm, Terraform, NGINX, Prometheus, Grafana, GitHub, GitHub Actions, GitLab, Jenkins, Linux, Ubuntu, Debian, Windows, macOS, Python, Node.js, Go, Java, Rust, PHP, React, PostgreSQL, MySQL, Redis, MongoDB, OpenSSL, Chrome, OpenAI, Claude, Gemini, Hugging Face.
+
+### When two items are the same story
+
+13. **Same CVEs:** both name exactly the same set of CVE numbers, and the story is not older than 14 days.
+14. **Same headline:** only if rule 13 finds no story. All of these must be true:
+    - the items come from different sources, and their times are at most 48 hours apart
+    - they don't name different sets of CVEs (one of them may name none)
+    - they name the same tools, and the same numbers appear in both headlines
+    - without case, punctuation and filler words ("the", "a", "of" ...), the headlines share at least 4 words, and these are at least 60% of all different words in both
+15. By headline, an item must fit every item already in the story. If several stories fit, it joins the one with the most similar headline.
+16. Everything else stays apart. Two cards are better than one wrong card.
+17. A card shows the headline and snippet of its earliest item, and links to all items, the earliest first.
+
+### Facts about a security hole
+
+| Fact | Source | Shown as | Read again |
+|---|---|---|---|
+| Attackers use it | CISA | yes, no, unknown | every 6 hours |
+| Likelihood | EPSS | chance of an attack in the next 30 days, in percent, or unknown | every day |
+| Severity | NVD | score and word, or unknown | every 7 days; every 6 hours while unknown |
+
+18. Severity words by score: critical from 9.0, high from 7.0, medium from 4.0, low from 0.1, none at 0.0. The newest CVSS version in the answer counts, and NVD's own score comes before others.
+19. **A missing fact is "unknown".** This includes: no score yet, a CVE that NVD doesn't know or has rejected, a source that didn't answer. If a source stops answering, the last known value stays.
+20. "Attackers use it: no" is only said if the CISA list was read in the last 48 hours. Otherwise it is "unknown". A "yes" stays until a newer list says otherwise.
+
+### Urgency
+
+21. Each CVE gets the first level that fits. A story has the most urgent level of its CVEs.
+
+| Order | Level | When | Label |
+|---|---|---|---|
+| 1 | `exploited` | CISA lists it | Attackers use this now |
+| 2 | `high` | severity 7.0 or more, or likelihood 10% or more | High risk |
+| 3 | `unknown` | one of the three facts is unknown, or a security story without a CVE | Urgency unknown |
+| 4 | `lower` | all three facts are known, none fits above | Lower risk |
+| 5 | `news` | no CVE and not a security story | (no label) |
+
+22. "Affects you" is ordered by level, then newest first. The news list is ordered newest first.
+23. When a fact changes, the level of the story changes with it, without a new item.
+
+### Support dates
+
+24. The end of support is the `eol` value of endoflife.date, read once a day. The reader picks one version per tool.
+
+| State | When | Shown |
+|---|---|---|
+| `ended` | the day after the end date, or the source says "ended" without a date | "Support ended", with the date if known |
+| `ends_soon` | the end date is today or in the next 90 days | "Support ends in N days", with the date |
+| `supported` | later than that, or the source says there is no end date yet | the date, or "no end date announced" |
+| `unknown` | no answer yet, or the version is not in the answer | "Support date unknown" |
+
+25. Order: `ended`, `ends_soon`, `unknown`, `supported`; in each the earliest date first.
+
+### Sources
+
+26. `fetcher` runs once at the start and then every hour. Two reads of the same feed are at least 30 minutes apart, also after a restart or a failure. It sends back `ETag` and `Last-Modified`; "not changed" is a success.
+27. A source has failed if it can't be reached, answers with an error, takes over 30 seconds, sends over 10 MB, redirects more than 3 times or to a private network address, can't be read as what it should be, or is a feed without entries. The reason is logged and shown. Its old stories stay, and all other sources go on.
+28. The addresses come from the list in the brief. A deployment can replace them in its configuration, for tests with a local feed server. A request to the portal can't.
+29. The news is out of date if no feed was read successfully in the last 3 hours.
+
+### Reader
+
+30. The chosen tools and versions stay in the browser. No request carries them. The web app loads all stories that affect any known tool and picks out the reader's own.
+31. "Affects you" stands above the news list. The topic filter changes only the news list, so it can't hide something urgent.
+32. "Nothing affects your tools" is never said alone if a news source failed or the news is out of date. The page says so in the same place.
+
+## Acceptance criteria
+
+`R1` to `R6` are the points in "What a reader can do", `D1` to `D7` the lines in "Done means", in the order of the brief.
+
+### Step 2: Screens
+
+- **2-1** `docs/design/prototype.html` opens from disk without a build step and without a network request. It shows four screens: news, tool picker, one story with its sources, support dates.
+- **2-2** The news screen starts with what affects the reader's tools, most urgent first, then the news list with the filter security, AI, cloud. (R1, R3)
+- **2-3** All five levels of rule 21 are shown and can be told apart in a greyscale picture. "Unknown" can't be mistaken for "Lower risk". (D5)
+- **2-4** A story card shows severity, likelihood, "attackers use it", its sources with links, and the time. One example has all three facts unknown, one has no date. (R4, R5)
+- **2-5** The support screen shows all four states of rule 24. (R6)
+- **2-6** These states are shown: no tools chosen, nothing affects you, a source failed, news out of date, loading, an error.
+- **2-7** Everything can be reached and used with the keyboard, with a visible focus. Text has a contrast of at least 4.5:1 in light and dark. At 375 px and 1280 px nothing is cut off and the page doesn't scroll sideways.
+- **2-8** Colours, font sizes and spacing are CSS variables at the top of the file. All example data is made up.
+
+### Step 3a: Backend
+
+- **3a-1** On a fresh clone, `docker compose up --build` starts the database, `fetcher`, `matcher` and `api` without another command or file. `/api/stories`, asked from inside the `api` container, holds real stories at most 5 minutes after the containers run. (D1)
+- **3a-2** The answers of `api` match `docs/api.yaml` for every endpoint, the error answers included. A test compares them.
+- **3a-3** `POST`, `PUT`, `PATCH` and `DELETE` on every path get 405 or 404 and change nothing. The database user of `api` can't write.
+- **3a-4** The same feed read twice leaves the number of items and stories unchanged.
+- **3a-5** A corrected headline: the story shows the new headline and the new tools, there is still one item, and its first-seen time is unchanged.
+- **3a-6** An item without a date, with a broken date, and one dated tomorrow each appear once with `published_at: null`. A second read doesn't make them newer.
+- **3a-7** Tools are found by rules 7 to 10. Tests include: "Go to market faster" gives none, "Go 1.26 is out" gives Go, "Attackers react to Docker flaw" gives Docker only, "GitHub Actions adds caching" gives GitHub Actions only, "JavaScript news" doesn't give Java.
+- **3a-8** Grouping follows rules 13 to 17. Tests include: the same CVE from two sites gives one story; {CVE A} and {CVE A, CVE B} give two; similar headlines from two sites in 48 hours give one; the same after 49 hours give two; "Kubernetes 1.34 released" and "Kubernetes 1.35 released" give two; two similar headlines of one site give two. (R5)
+- **3a-9** Each row of the urgency table has a test, also with one fact missing at a time. A CVE without a score is never `lower`. (R4, D5)
+- **3a-10** With CISA, EPSS and NVD all off, stories still arrive and their facts are unknown. When the sources are back, the facts appear without a new item.
+- **3a-11** A CVE that is added to the CISA list later moves its story to `exploited` at the next read of the list.
+- **3a-12** NVD is not asked again for a CVE before the time in the facts table. If it refuses because of too many requests, the CVE is asked again later and stays unknown until then.
+- **3a-13** A local feed server gives in turn: no answer, a 500 error, an endless answer, an 11 MB answer, HTML instead of a feed, an empty feed, XML entities, a redirect to a private address. Each time the source is `failed` with the right reason in `/api/sources`, and the items of a healthy source still arrive.
+- **3a-14** Rule 26 holds: the log of the local feed server shows no two reads of a feed within 30 minutes, also after a restart of `fetcher`, and the second read carries `ETag` or `Last-Modified`.
+- **3a-15** Only headline, link, dates, source, feed ID, the snippet and data worked out from them are stored. No snippet is longer than 200 characters or holds formatting. No picture is stored.
+- **3a-16** Three copies of `matcher` with a queue of 1,000 made-up items, one copy killed: every item is stored once, none is left in the queue, and the number of stories is the same as with one copy.
+- **3a-17** Support states follow rule 24. Tests include 0, 90 and 91 days left, one day after the end, `true`, `false`, and no answer. (R6)
+- **3a-18** `tools.yaml` holds the tools of rule 12. A mistake in the file (a double ID, a missing name) stops the start with a message that names the entry.
+- **3a-19** Every service logs to the terminal and runs as a non-root user. `/health` gives 503 while the database is off, and 200 again after it is back, without a restart of `api`. The database port is not open on the laptop.
+- **3a-20** `ruff check`, `ruff format --check` and `pytest` pass. The tests don't call a live site.
+
+### Step 3b: Web
+
+- **3b-1** The news list can be filtered by security, AI and cloud. A click on a headline opens the original site in a new tab. (R1)
+- **3b-2** Tools can be chosen and removed, with a version where the tool has versions. The choice is there after a reload, and a change shows in a second open tab. (R2)
+- **3b-3** While choosing tools and reading all pages, no request holds a tool ID, a tool name or a version in its address, headers or body. A test checks all requests. (R2)
+- **3b-4** "Affects you" holds exactly the stories of the chosen tools, ordered by rule 22, also if they come from several pages of the API. (R3, D2)
+- **3b-5** A story with a CVE shows severity, likelihood in percent, and if attackers use it. Every missing value reads "unknown". (R4, D5)
+- **3b-6** One card per story, with every source by name and a link to each article. (R5)
+- **3b-7** The support page lists the chosen versions by rules 24 and 25. `ended` and `ends_soon` also show on the news page. A tool with versions but none chosen asks for one. (R6)
+- **3b-8** `<script>`, `<img onerror>` and `&lt;b&gt;` in a headline or snippet are shown as text, and nothing runs. A link that is not `http` or `https` can't be clicked. The page sends a content security policy that forbids inline scripts and scripts from other sites. (D6)
+- **3b-9** The time of the last update is always visible. If the news is out of date or a source failed, the page says so, and rule 32 holds.
+- **3b-10** The states of 2-6 all appear. If the API fails, the page shows an error with a button to try again, and doesn't show an empty list as "no news".
+- **3b-11** A page that was open for more than 15 minutes loads the news again when the reader comes back to it.
+- **3b-12** A saved tool that no longer exists is ignored, and the page still works. If the browser refuses to store, the choice works until the tab closes and the page says so.
+- **3b-13** Every screen has its own address. The back button and a reload stay on the right screen. A story that is gone shows "This story is no longer available".
+- **3b-14** The look follows the prototype, and 2-7 holds for the real pages.
+- **3b-15** The container serves the built files as a non-root user and passes `/api/` to the `api` service. Type check, tests and the production build pass.
+- **3b-16** Once 3a is merged, this step adds `web` to `docker-compose.yml`. Port 8080 of `web` is the only port open on the laptop.
+
+### Step 4: Break it
+
+- **4-1** `docker compose up --build` on a fresh clone starts all services, the web app included. The portal opens at `http://localhost:8080` with real news at most 5 minutes after the containers run. (D1)
+- **4-2** Browser tests cover: choose tools, see them first in the right order, filter, open a story, support dates, reload. They run with one command against the local feed server. (R1 to R6, D2)
+- **4-3** Headline test: 100 real headlines, labelled by hand before the matching runs. At least 50 name a tool from `tools.yaml`. Only the headline is given to the matching. At least 90 get exactly the right set of tools. Every miss is listed. The file holds headlines, links and labels only. (D3)
+- **4-4** 10,000 different made-up items, at least 2,000 of them sent twice, three copies of `matcher`, one killed on the way. A count in the database shows 10,000 items, each once, each with one story, and an empty queue. (D4)
+- **4-5** With each fact source off in turn, no page shows a CVE as harmless or "Lower risk" because of it. (D5)
+- **4-6** The attack report covers the six attacks in `.claude/agents/security.md`, each with input and result. No script from a feed runs in the browser, and no service stops for good. (D6)
+- **4-7** Every bug that was found is fixed and has a test that failed before the fix, or is in the list for the owner.
+
+### Step 5: Platform
+
+- **5-1** `helm lint` passes. One `helm install` starts the whole portal, the database included. `fetcher` never runs twice at once, and the number of `matcher` copies is a setting.
+- **5-2** On every pull request these run: tests, secret scan, chart check, Terraform `fmt`, `validate` and a scanner. A red one shows on the pull request.
+- **5-3** A pull request job installs the chart on a throwaway kind cluster with the local feed server, and is green only if stories arrive in `/api/stories`. It needs no AWS.
+- **5-4** In that cluster, only `fetcher` and `matcher` reach the internet, and only the services that need it reach the database. The job tests one forbidden connection of each kind. All containers run as non-root.
+- **5-5** The demo workflow starts only by hand, behind the environment `aws`. It logs in with OIDC; no AWS key is stored. The hours it stays open, 1 to 8, are an input.
+- **5-6** The destroy part runs also after a failure or a cancel. A second workflow only destroys. Both end red if a resource with the tag `project = stack-radar` is left. (D7)
+- **5-7** Every AWS resource that can have a tag carries `project = stack-radar`. There is no NAT gateway, and there are two small nodes.
+- **5-8** All actions are pinned to a full commit SHA. The report names what could not be tested without AWS, and the cost per hour.
+
+### Step 6: Demo day
+
+- **6-1** The demo workflow brings the portal up on EKS. Real news appears, and the browser tests of 4-2 for the main path pass against its address. (D7)
+- **6-2** The test of 4-4 passes on EKS with the same numbers. Its output is in the workflow log. (D4, D7)
+- **6-3** After the destroy part, the list of resources with the tag is empty and the run is green. The owner sees no cluster, load balancer, disk or network of the demo in the AWS console. (D7)
+- **6-4** The README says what the portal does, how to start it with one command, and how the demo went, with pictures of the running portal. A picture shows no picture from a news site.
+- **6-5** Every line of "Done means" is ticked in the brief by the owner, or the README says what is missing.
+
+## Questions for the owner
+
+Until there is an answer, the default holds.
+
+1. **Versions and security holes.** Should a story be hidden if the reader's version is not affected? Default: no. The story shows for every version, because the data is often late or incomplete, and a wrong "not affected" is worse than one card too many.
+2. **Who can open the demo on EKS?** There is no login. Default: only the network address the owner enters at the start, not the whole internet.
+3. **Ars Technica.** Its feed also has science, games and film. Default: all of it appears under "cloud", as the brief says.
+4. **The tools in rule 12.** Is one missing that you use? Default: this list.
