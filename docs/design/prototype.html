@@ -1,0 +1,675 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stack Radar</title>
+<link rel="icon" href="data:,">
+<style>
+/* ---------- Values for the frontend to copy ---------- */
+:root {
+  /* Follows the system. light-dark(light value, dark value) */
+  color-scheme: light dark;
+
+  /* Colours */
+  --bg: light-dark(#fbfcfc, #11171b);
+  --bg-sunk: light-dark(#edf1f2, #1b2329);
+  --ink: light-dark(#12181d, #e8edf0);
+  --ink-soft: light-dark(#4a565f, #a9b5bd);
+  --line: light-dark(#c9d1d6, #37434b);
+  --control: light-dark(#6b7780, #82909a);
+  --link: light-dark(#0a5566, #7cc8da);
+  --visited: light-dark(#5b4a78, #c3b1e1);
+  --focus: light-dark(#0b57d0, #ffd54a);
+  --exploited: light-dark(#a8121a, #ff9187);
+  --on-exploited: light-dark(#ffffff, #230504);
+  --high: light-dark(#8a3b00, #ffb066);
+  --unknown: light-dark(#3d4f8a, #aebcf5);
+
+  /* Fonts and font sizes */
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-code: ui-monospace, "SF Mono", Consolas, "Liberation Mono", monospace;
+  --text-s: 0.875rem;
+  --text-m: 1rem;
+  --text-l: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+  --leading: 1.5;
+  --leading-tight: 1.25;
+  --bold: 650;
+
+  /* Spacing */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2.5rem;
+
+  /* Widths */
+  --page: 72rem;
+  --side: 17rem;
+  --time: 6.5rem;
+  --tool: 15rem;
+  --measure: 44rem;
+  --tap: 2.75rem;
+  --thin: 1px;
+  --thick: 3px;
+  --bar: 12px;
+  --bar-line: 4px;
+  --dash: 6px;
+  --box: 1.25rem;
+}
+/* The breakpoint is 56rem. CSS variables don't work in @media. */
+
+/* ---------- Base ---------- */
+*, ::before { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-padding-block: var(--space-5); }
+body { background: var(--bg); color: var(--ink); font: var(--text-m)/var(--leading) var(--font); overflow-wrap: anywhere; }
+a { color: var(--link); text-underline-offset: 0.15em; }
+a:hover { text-decoration-thickness: var(--thick); }
+:focus-visible { outline: var(--thick) solid var(--focus); outline-offset: var(--thick); }
+ul, ol { list-style: none; }
+h1, h2, h3, h4 { line-height: var(--leading-tight); font-weight: var(--bold); text-wrap: pretty; }
+h1 { font-size: var(--text-2xl); }
+h2 { font-size: var(--text-xl); }
+b, strong { font-weight: var(--bold); }
+button, select, input { font: inherit; color: inherit; }
+button, select, input[type=search] { min-height: var(--tap); padding: var(--space-2) var(--space-3); background: var(--bg); border: var(--thin) solid var(--control); border-radius: 0; max-width: 100%; }
+button, .button { cursor: pointer; font-weight: var(--bold); }
+button:hover { background: var(--bg-sunk); }
+.button { display: inline-block; min-height: var(--tap); padding: var(--space-2) var(--space-4); background: var(--ink); color: var(--bg); border: var(--thin) solid var(--ink); text-decoration: none; }
+button.button:hover { background: var(--ink); text-decoration: underline; }
+.soft { color: var(--ink-soft); }
+.small { font-size: var(--text-s); }
+.code { font-family: var(--font-code); font-size: var(--text-s); }
+.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.wrap { max-width: var(--page); margin-inline: auto; padding-inline: var(--space-4); }
+
+/* ---------- Prototype strip: not part of the app ---------- */
+.proto { background: var(--bg-sunk); border-bottom: var(--thin) dashed var(--control); font-size: var(--text-s); }
+.proto .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); padding-block: var(--space-1); }
+.proto label { display: flex; white-space: nowrap; align-items: center; gap: var(--space-2); min-width: 0; }
+.proto select { min-height: 0; padding: var(--space-1); min-width: 0; }
+
+/* ---------- Header ---------- */
+.skip { position: absolute; left: var(--space-4); top: -10rem; z-index: 1; }
+.skip:focus { top: var(--space-2); }
+.top { border-bottom: var(--thick) solid var(--ink); }
+.top .wrap { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-5); padding-top: var(--space-3); }
+.brand { font-size: var(--text-l); font-weight: 800; }
+.updated { margin-left: auto; font-size: var(--text-s); color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.updated.old { color: var(--ink); font-weight: var(--bold); border-bottom: var(--thick) dashed var(--unknown); }
+.top nav { display: flex; gap: var(--space-5); flex-basis: 100%; }
+.top nav a { color: var(--ink); text-decoration: none; padding-block: var(--space-2); border-bottom: var(--thick) solid transparent; }
+.top nav a:hover { border-color: var(--control); }
+.top nav a[aria-current] { font-weight: var(--bold); border-color: var(--ink); }
+main { padding-block: var(--space-5) var(--space-6); }
+main:focus, h1:focus:not(:focus-visible) { outline: none; }
+footer { border-top: var(--thin) solid var(--line); padding-block: var(--space-4) var(--space-6); font-size: var(--text-s); color: var(--ink-soft); }
+
+/* ---------- Levels: each has its own shape, colour only helps ---------- */
+/* Label: filled, thick frame, dashed frame with "?", plain text */
+.label { display: inline-block; font-size: var(--text-s); font-weight: var(--bold); line-height: var(--leading-tight); padding: var(--space-1) var(--space-2); border: var(--thick) solid transparent; }
+.label.l1 { background: var(--exploited); border-color: var(--exploited); color: var(--on-exploited); }
+.label.l2 { border-color: var(--high); color: var(--high); }
+.label.l3 { border: var(--thick) dashed var(--unknown); color: var(--unknown); }
+.label.l3::before { content: "? " / ""; }
+.label.l4 { padding-inline: 0; border-inline: 0; font-weight: 400; color: var(--ink-soft); }
+/* Bar at the left: solid, two lines, dashes, one hairline, nothing */
+.bar { position: relative; padding-left: calc(var(--bar) + var(--space-3)); }
+.bar::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: var(--bar); }
+.bar.l1::before { background: var(--exploited); }
+.bar.l2::before { border-inline: var(--bar-line) solid var(--high); }
+.bar.l3::before { background: repeating-linear-gradient(var(--unknown) 0 var(--dash), transparent var(--dash) calc(2 * var(--dash))); }
+.bar.l4::before { width: 0; border-left: var(--thin) solid var(--control); }
+
+/* ---------- The answer at the top of the news ---------- */
+.answer { padding: var(--space-4); border: var(--thin) solid var(--control); }
+.answer h1 { max-width: var(--measure); }
+.answer p, .answer ul { margin-top: var(--space-2); max-width: var(--measure); }
+.answer.l1 { background: var(--exploited); border-color: var(--exploited); color: var(--on-exploited); }
+.answer.l1 a { color: inherit; }
+.answer.l2 { border: var(--thick) solid var(--high); }
+.answer.l3 { border: var(--thick) dashed var(--unknown); }
+.answer .button { margin-top: var(--space-3); }
+.gaps { margin-top: var(--space-3); padding: var(--space-3) var(--space-4); border: var(--thick) dashed var(--unknown); }
+.gaps ul, .answer .reasons { list-style: disc; padding-left: var(--space-4); }
+.gaps button, .answer button { margin-top: var(--space-2); }
+
+/* ---------- News screen ---------- */
+.news { display: grid; gap: var(--space-6); margin-top: var(--space-5); }
+.news > * { min-width: 0; }
+.headrow { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-2) var(--space-4); padding-bottom: var(--space-2); }
+.side { display: grid; gap: var(--space-5); align-content: start; }
+.side h2 { font-size: var(--text-m); padding-bottom: var(--space-1); border-bottom: var(--thin) solid var(--ink); }
+.side li { padding-block: var(--space-2); border-bottom: var(--thin) solid var(--line); }
+.side p { margin-top: var(--space-2); }
+
+.story { display: grid; gap: var(--space-1); padding-block: var(--space-3); border-top: var(--thin) solid var(--line); }
+.story .bar { display: grid; gap: var(--space-2); justify-items: start; align-content: start; min-width: 0; }
+.story.short .bar { gap: var(--space-1); }
+.story h3, .story h4 { font-size: var(--text-l); }
+.story.short h4 { font-size: var(--text-m); }
+.story h3 a, .story h4 a { color: var(--ink); text-decoration-color: var(--control); text-decoration-thickness: var(--thin); }
+.story h3 a:visited, .story h4 a:visited { color: var(--visited); }
+.when { font-size: var(--text-s); color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.snippet { max-width: var(--measure); }
+.links { font-size: var(--text-s); display: flex; flex-wrap: wrap; gap: 0 var(--space-4); }
+.links a { display: inline-block; padding-block: var(--space-1); }
+.day { font-size: var(--text-s); padding-block: var(--space-4) var(--space-1); }
+
+/* Three facts */
+.facts { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-5); font-size: var(--text-s); }
+.facts dt { display: inline; color: var(--ink-soft); }
+.facts dd { display: inline; font-weight: var(--bold); }
+.facts .q { font-weight: var(--bold); color: var(--unknown); border-bottom: var(--thin) dashed; }
+
+.filter { display: flex; flex-wrap: wrap; }
+.filter button { margin-left: calc(-1 * var(--thin)); font-weight: 400; }
+.filter button:first-child { margin-left: 0; }
+.filter button[aria-pressed=true] { background: var(--ink); color: var(--bg); font-weight: var(--bold); }
+.filter button:focus-visible { position: relative; }
+.more { margin-top: var(--space-4); }
+
+details { border-top: var(--thin) solid var(--line); }
+details:last-of-type { border-bottom: var(--thin) solid var(--line); }
+summary { cursor: pointer; padding-block: var(--space-3); font-weight: var(--bold); }
+details > :last-child { padding-bottom: var(--space-4); }
+.key { display: grid; gap: var(--space-3); }
+.rows li { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); padding-block: var(--space-2); }
+
+/* ---------- Loading ---------- */
+.ghost { height: var(--space-4); background: var(--bg-sunk); margin-top: var(--space-4); }
+.ghost:nth-child(odd) { width: 70%; }
+
+/* ---------- Tool picker ---------- */
+.intro { max-width: var(--measure); margin-top: var(--space-2); }
+.picker { display: grid; gap: var(--space-5); margin-top: var(--space-5); }
+.picker > * { min-width: 0; }
+.find { display: grid; gap: var(--space-1); max-width: calc(1.6 * var(--tool)); margin-bottom: var(--space-3); }
+.tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--tool), 100%), 1fr)); column-gap: var(--space-5); }
+.tools li { border-top: var(--thin) solid var(--line); padding-block: var(--space-1); }
+.tools .pick { display: flex; align-items: center; gap: var(--space-3); min-height: var(--tap); cursor: pointer; }
+.tools input { width: var(--box); height: var(--box); flex: none; accent-color: var(--ink); }
+.tools input:checked + span { font-weight: var(--bold); }
+.version { display: grid; gap: var(--space-1); padding: 0 0 var(--space-3) calc(var(--box) + var(--space-3)); font-size: var(--text-s); }
+.version select { width: 100%; }
+
+/* ---------- Story and support ---------- */
+.back { display: inline-block; padding-block: var(--space-2); margin-bottom: var(--space-3); }
+.block { margin-top: var(--space-6); }
+.holes li, .written li { padding-block: var(--space-4); border-top: var(--thin) solid var(--line); }
+.holes dl { display: grid; gap: var(--space-3); margin-top: var(--space-3); }
+.holes dt { color: var(--ink-soft); font-size: var(--text-s); }
+.holes .q { font-weight: var(--bold); color: var(--unknown); border-bottom: var(--thin) dashed; }
+.lead { display: grid; gap: var(--space-3); justify-items: start; max-width: var(--measure); }
+.support { margin-top: var(--space-5); border-bottom: var(--thin) solid var(--line); }
+.support li { display: grid; gap: var(--space-1) var(--space-4); padding-block: var(--space-3); border-top: var(--thin) solid var(--line); justify-items: start; align-items: center; }
+
+@media (min-width: 56rem) {
+  .wrap { padding-inline: var(--space-5); }
+  .top nav { flex-basis: auto; order: 1; }
+  .updated { order: 2; }
+  .news { grid-template-columns: minmax(0, 1fr) var(--side); }
+  .news > .latest, .news > .affects { grid-column: 1; }
+  .news > .side { grid-column: 2; grid-row: 1 / span 2; }
+  .story { grid-template-columns: var(--time) minmax(0, 1fr); column-gap: var(--space-4); }
+  .picker { grid-template-columns: minmax(0, 1fr) var(--side); gap: var(--space-6); }
+  .picker .side { position: sticky; top: var(--space-4); align-self: start; }
+  .holes dl { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-5); }
+  .support li { grid-template-columns: var(--tool) var(--tool) 1fr; }
+}
+</style>
+</head>
+<body>
+<button class="skip" id="skip" type="button">Skip to the content</button>
+
+<div class="proto" role="region" aria-label="Prototype controls">
+  <div class="wrap">
+    <span><b>Prototype.</b> All data is made up.</span>
+    <label>State <select id="state"></select></label>
+    <label>Look <select id="look"><option value="light dark">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+  </div>
+</div>
+
+<header class="top"><div class="wrap" id="top"></div></header>
+<main class="wrap" id="main" tabindex="-1"></main>
+<footer><div class="wrap">Stack Radar shows headlines and links. The articles belong to the sites that wrote them.</div></footer>
+<p class="hidden" role="status" id="live"></p>
+
+<script>
+'use strict';
+/* ---------- Example data, all made up, with the fields of docs/api.yaml. Only the story IDs are shorter. ---------- */
+const NOW = new Date(2026, 11, 26, 8, 52);
+const ago = (h, m = 0) => new Date(NOW - (h * 60 + m) * 6e4).toISOString();
+const slug = t => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40);
+const hole = (n, urgency, exploited, severity, cvss_score, attack_probability, exploited_since = null) => ({
+  id: 'CVE-2026-99' + n, url: 'https://nvd.example/CVE-2026-99' + n, urgency, exploited, exploited_since, severity, cvss_score, attack_probability });
+const item = (source_name, headline, published_at, snippet = '', first_seen_at = published_at) => ({
+  source_id: slug(source_name), source_name, headline, snippet, published_at, first_seen_at,
+  url: `https://${slug(source_name)}.example/${slug(headline)}` });
+
+const STORIES = [
+  { id: 's1', urgency: 'exploited', latest_at: ago(0, 47), topics: ['security'], tools: ['nginx'],
+    cves: [hole('00101', 'exploited', 'yes', 'critical', 9.8, 0.94, '2026-12-25'), hole('00102', 'high', 'no', 'high', 7.5, 0.08), hole('00103', 'unknown', 'no', 'unknown', null, null)],
+    items: [
+      item('Harbour Wire', 'Attackers take over NGINX servers through a hole in HTTP/3', ago(16, 40), 'A made-up flaw lets a stranger run code with one request. An update is out since Thursday. Servers without HTTP/3 are not affected.'),
+      item('Patch Ledger', 'NGINX fixes three holes, one is under attack', ago(9, 5)),
+      item('Cloud Almanac', 'Update NGINX now: what the HTTP/3 hole means for load balancers', ago(0, 47))] },
+  { id: 's2', urgency: 'high', latest_at: ago(2, 12), topics: ['security', 'cloud'], tools: ['kubernetes'], cves: [hole('00210', 'high', 'no', 'high', 8.8, 0.14)],
+    items: [
+      item('Patch Ledger', 'Kubernetes hole lets a pod read secrets of its neighbours', ago(3, 20), 'Clusters that mount shared volumes should update to the newest patch release. The fix needs a restart of every node.'),
+      item('Runtime Review', 'Shared volumes in Kubernetes leak secrets', ago(2, 12))] },
+  { id: 's3', urgency: 'unknown', latest_at: ago(1, 32), topics: ['security'], tools: ['github-actions'], cves: [hole('00333', 'unknown', 'no', 'unknown', null, null)],
+    items: [item('Harbour Wire', 'GitHub Actions runner may leak tokens into public logs', ago(1, 32), 'The report is new. There is no score yet, and the maker has not answered.')] },
+  { id: 's4', urgency: 'lower', latest_at: ago(21, 15), topics: ['security'], tools: ['postgresql'], cves: [hole('00404', 'lower', 'no', 'medium', 4.3, 0.002)],
+    items: [item('Patch Ledger', 'PostgreSQL closes a small hole in its statistics view', ago(21, 15), 'A user with an account could see the names of tables they may not read.')] },
+  { id: 's5', urgency: 'news', latest_at: ago(26), topics: ['cloud'], tools: ['kubernetes', 'docker'], cves: [],
+    items: [item('Cloud Almanac', 'How a small team moved 40 services from Docker on one server to Kubernetes', ago(26), 'What it cost, what broke, and what they would not do again.')] },
+  { id: 's6', urgency: 'unknown', latest_at: ago(0, 55), topics: ['security'], tools: ['grafana'], cves: [],
+    items: [item('Night Shift Security', 'Grafana dashboards of a shipping company were open to everyone', null, 'It is not clear how long the data could be read.', ago(0, 55))] },
+  { id: 's7', urgency: 'news', latest_at: ago(0, 12), topics: ['ai'], tools: [], cves: [],
+    items: [item('Model Gazette', 'Small language models catch up on code review, a made-up study says', ago(0, 25)), item('Runtime Review', 'Study: small models are good enough for code review', ago(0, 12))] },
+  { id: 's8', urgency: 'news', latest_at: ago(20), topics: ['cloud'], tools: [], cves: [], items: [item('Cloud Almanac', 'Three data centres in the north now run on waste heat in reverse', ago(20), '', ago(1, 50))] },
+  { id: 's9', urgency: 'news', latest_at: ago(2, 40), topics: ['ai', 'cloud'], tools: ['openai'], cves: [], items: [item('Model Gazette', 'OpenAI prices compared: when does a batch job pay off?', ago(2, 40))] },
+  { id: 's10', urgency: 'high', latest_at: ago(4, 2), topics: ['security'], tools: ['jenkins'], cves: [hole('01010', 'high', 'no', 'critical', 9.1, 0.03)], items: [item('Patch Ledger', 'Jenkins plugin accepts any password after an update', ago(4, 2))] },
+  { id: 's11', urgency: 'exploited', latest_at: ago(5, 10), topics: ['security'], tools: ['chrome'], cves: [hole('01111', 'exploited', 'yes', 'high', 8.1, 0.61, '2026-12-24')], items: [item('Night Shift Security', 'Chrome update closes a hole that attackers already use', ago(5, 30)), item('Harbour Wire', 'Restart Chrome today: a hole is under attack', ago(5, 10))] },
+  { id: 's12', urgency: 'news', latest_at: ago(6, 5), topics: ['cloud'], tools: [], cves: [], items: [item('Runtime Review', 'Why <img onerror=alert(1)> still ends up in log viewers', ago(6, 5))] },
+  { id: 's13', urgency: 'lower', latest_at: ago(7, 44), topics: ['security'], tools: ['openssl'], cves: [hole('01313', 'lower', 'no', 'low', 3.7, 0.096)], items: [item('Patch Ledger', 'OpenSSL corrects a rare rounding mistake in an old cipher', ago(7, 44))] },
+  { id: 's14', urgency: 'news', latest_at: ago(10), topics: ['ai'], tools: ['hugging-face'], cves: [], items: [item('Model Gazette', 'Hugging Face users publish a tiny model that reads old handwriting, trained on 12,000 letters that volunteers typed out over four winters, and the people who wrote the letters would probably be surprised', ago(10))] },
+  { id: 's15', urgency: 'news', latest_at: ago(14, 20), topics: ['cloud'], tools: ['amazon-s3'], cves: [], items: [item('Cloud Almanac', 'Amazon S3 bills: five settings that people forget', ago(14, 20))] },
+];
+/* Older news, so that the button for more has a job */
+['Runtime Review', 'Cloud Almanac', 'Model Gazette'].forEach((source, s) =>
+  ['test databases', 'nightly builds', 'log storage', 'on-call plans', 'code search', 'backup drills', 'spam filters', 'cost reports', 'chat helpers', 'speech tools', 'image search', 'status pages', 'edge caches', 'batch jobs', 'config files', 'access reviews'].forEach((what, i) =>
+    STORIES.push({ id: 'o' + s + '-' + i, urgency: 'news', latest_at: ago(30 + i * 15 + s * 4), topics: [s === 2 ? 'ai' : 'cloud'], tools: [], cves: [],
+      items: [item(source, [`What we learned from a year of ${what}`, `A calmer way to run ${what}`, `Can a model take over ${what}?`][s], ago(30 + i * 15 + s * 4))] })));
+STORIES.sort((a, b) => a.latest_at < b.latest_at ? 1 : -1); /* the API sends the newest first */
+
+const V = (version, support, support_ends_on = null, days_left = null) => ({ version, support, support_ends_on, days_left });
+const VERSIONS = {
+  kubernetes: [V('1.35', 'supported', '2028-02-19', 420), V('1.34', 'supported', '2027-10-22', 300), V('1.33', 'supported', '2027-06-24', 180), V('1.32', 'ends_soon', '2027-01-18', 23)],
+  nginx: [V('1.31', 'supported', '2028-05-29', 520), V('1.30', 'supported', '2027-06-02', 158)],
+  nodejs: [V('26', 'supported', '2029-04-24', 850), V('24', 'supported', '2028-04-29', 490), V('20', 'ended', '2026-04-30', -240)],
+  postgresql: [V('18', 'supported', '2030-10-26', 1400), V('17', 'supported', '2029-11-10', 1050), V('13', 'ends_soon', '2026-12-26', 0)],
+  docker: [V('29', 'supported'), V('27', 'ended')],
+  python: [V('3.14', 'supported', '2030-10-06', 1380), V('3.13', 'supported', '2029-10-01', 1010), V('3.10', 'ends_soon', '2027-02-25', 61)],
+  jenkins: [V('2.541', 'supported'), V('2.426', 'ended')],
+  terraform: [V('1.15', 'supported'), V('1.14', 'supported', '2027-07-24', 210)],
+  mysql: [V('9.6', 'supported', '2027-03-31', 95), V('8.4', 'supported', '2032-04-28', 1950)],
+  mongodb: [],
+};
+const NO_VERSIONS = ['AWS', 'Amazon EC2', 'Amazon S3', 'AWS Lambda', 'Azure', 'Google Cloud', 'GitHub', 'GitHub Actions', 'Databricks', 'Chrome', 'OpenAI', 'Claude', 'Gemini', 'Hugging Face'];
+const TOOLS = ['AWS', 'Amazon EC2', 'Amazon EKS', 'Amazon RDS', 'Amazon S3', 'AWS Lambda', 'Azure', 'Azure Kubernetes Service', 'Google Cloud', 'Kubernetes', 'Docker', 'containerd', 'Helm', 'Argo CD', 'Terraform', 'NGINX', 'Prometheus', 'Grafana', 'GitHub', 'GitHub Actions', 'GitLab', 'Jenkins', 'Linux', 'Ubuntu', 'Debian', 'Windows', 'macOS', 'Python', 'Node.js', 'Go', 'Java', 'Rust', 'PHP', 'React', 'PostgreSQL', 'MySQL', 'Redis', 'MongoDB', 'Databricks', 'OpenSSL', 'Chrome', 'OpenAI', 'Claude', 'Gemini', 'Hugging Face']
+  .map(name => {
+    const id = name.toLowerCase().replace(/\./g, '').replace(/ /g, '-');
+    const has_versions = !NO_VERSIONS.includes(name);
+    return { id, name, has_versions, versions: has_versions ? VERSIONS[id] || [V('3', 'supported', '2028-11-25', 700), V('2', 'supported', '2027-07-14', 200)] : [],
+      support_checked_at: has_versions && id !== 'mongodb' ? ago(3, 40) : null };
+  }).sort((a, b) => a.name.localeCompare(b.name));
+const tool = id => TOOLS.find(t => t.id === id);
+
+const FEEDS = { 'Cloud Almanac': 'cloud', 'Harbour Wire': 'security', 'Model Gazette': 'ai', 'Night Shift Security': 'security', 'Patch Ledger': 'security', 'Runtime Review': 'cloud' };
+const news = Object.keys(FEEDS), facts = ['CISA', 'endoflife.date', 'EPSS', 'NVD'];
+const sourceList = (names = [], change = {}) => [...news, ...facts].map(name => ({
+  id: slug(name), name, kind: FEEDS[name] ? 'news' : 'facts', topic: FEEDS[name] || null, state: 'ok', failure: null,
+  last_success_at: ago(0, 12), last_attempt_at: ago(0, 12), ...(names.includes(name) ? change : {}) }));
+const failed = (failure, last_success_at) => ({ state: 'failed', failure, last_success_at });
+const waiting = { state: 'waiting', last_success_at: null, last_attempt_at: null };
+
+/* ---------- States ---------- */
+const EXAMPLE = { nginx: '1.30', kubernetes: '1.32', 'github-actions': '', postgresql: '17', nodejs: '20', docker: '29', python: '3.10', mongodb: '8', redis: '' };
+const CALM = { terraform: '1.14', mysql: '8.4' };
+const fresh = { last_update_at: ago(0, 12), pending_items: 0, oldest_pending_since: null, out_of_date: false, sources: sourceList() };
+const failedSource = { ...fresh, sources: sourceList(['Harbour Wire'], failed('timeout', ago(5, 12))) };
+/* After 48 hours without CISA the API says "unknown" instead of "no" (rule 20) */
+const factsOff = {
+  stories: STORIES.map(s => ({ ...s, urgency: s.urgency === 'lower' ? 'unknown' : s.urgency,
+    cves: s.cves.map(c => c.exploited === 'no' ? { ...c, exploited: 'unknown', urgency: c.urgency === 'lower' ? 'unknown' : c.urgency } : c) })),
+  status: { ...fresh, sources: sourceList(['CISA', 'EPSS', 'NVD'], failed('http_error', ago(72))) } };
+const STATES = {
+  'Reader': {
+    act: ['Attackers use a hole in your tools', { tools: EXAMPLE }],
+    high: ['High risk, no attack known', { tools: { kubernetes: '1.34', docker: '29' } }],
+    unknown: ['Urgency unknown', { tools: { grafana: '3', 'github-actions': '' } }],
+    lower: ['Lower risk only', { tools: { postgresql: '17' } }],
+    support: ['No news, but support ended', { tools: { nodejs: '20', terraform: '1.14' } }],
+    clear: ['Nothing affects you', { tools: CALM }],
+    none: ['No tools chosen', { tools: {} }],
+    storage: ['Browser refuses to save', { tools: EXAMPLE, storage: false }],
+  },
+  'Nothing found, but not all checked': {
+    failed: ['A source failed', { tools: CALM, status: failedSource }],
+    waiting: ['A source not read yet', { tools: CALM, status: { ...fresh, sources: sourceList(['Model Gazette'], waiting) } }],
+    never: ['A source failed and was never read', { tools: CALM, status: { ...fresh, sources: sourceList(['Model Gazette'], failed('unreachable', null)) } }],
+    pending: ['Items still being checked', { tools: CALM, status: { ...fresh, pending_items: 12, oldest_pending_since: ago(0, 11) } }],
+    old: ['News out of date: no feed read', { tools: CALM, status: { ...fresh, last_update_at: ago(5, 12), out_of_date: true, sources: sourceList(news, failed('unreachable', ago(5, 12))) } }],
+    stuck: ['News out of date: checking is stuck', { tools: CALM, status: { ...fresh, pending_items: 340, oldest_pending_since: ago(2, 30), out_of_date: true } }],
+    nostatus: ['Status can\'t be loaded', { tools: CALM, status: null }],
+  },
+  'Something found, and not all checked': {
+    mixed: ['Attack, a failed source, items being checked', { tools: EXAMPLE, status: { ...failedSource, pending_items: 1, oldest_pending_since: ago(0, 11) } }],
+    facts: ['Facts sources failed for 3 days', { tools: EXAMPLE, ...factsOff }],
+    highfacts: ['High risk, attacks unknown', { tools: { kubernetes: '1.34' }, ...factsOff }],
+  },
+  'Page': {
+    first: ['First start, no news yet', { tools: CALM, stories: [], status: { ...fresh, last_update_at: null, out_of_date: true, sources: sourceList([...news, ...facts], waiting) } }],
+    loading: ['Loading', { tools: EXAMPLE, phase: 'loading' }],
+    error: ['Error', { tools: EXAMPLE, phase: 'error' }],
+  },
+};
+const allStates = Object.assign({}, ...Object.values(STATES));
+
+let stateId, S, chosen, topic = 'all', shown = 50;
+function setState(id) {
+  stateId = allStates[id] ? id : 'act';
+  S = { status: fresh, stories: STORIES, phase: 'ready', storage: true, ...allStates[stateId][1] };
+  /* Only for the example: a source has no news from after its last read */
+  if (S.status) {
+    const readAt = Object.fromEntries(S.status.sources.map(x => [x.id, x.last_success_at || '']));
+    S.stories = S.stories.map(s => ({ ...s, items: s.items.filter(i => i.first_seen_at <= readAt[i.source_id]) })).filter(s => s.items.length)
+      .map(s => ({ ...s, latest_at: s.items.map(i => i.published_at || i.first_seen_at).sort().pop() })).sort((a, b) => a.latest_at < b.latest_at ? 1 : -1);
+  }
+  chosen = { ...S.tools };
+  topic = 'all'; shown = 50;
+}
+
+/* ---------- Order and words. Levels, times and support states come from the API ---------- */
+const LEVELS = ['exploited', 'high', 'unknown', 'lower', 'news'];
+const LABELS = ['Attackers use this now', 'High risk', 'Urgency unknown', 'Lower risk', ''];
+const level = x => LEVELS.indexOf(x.urgency);
+const mine = s => s.tools.filter(t => t in chosen);
+/* The stories arrive newest first, and sort() keeps that order within a level (rule 22) */
+const affecting = () => S.stories.filter(s => mine(s).length).sort((a, b) => level(a) - level(b));
+
+const lastRead = s => s.last_success_at ? `last read ${when(s.last_success_at)}` : 'never read';
+const trouble = s => s.state === 'waiting' ? `${s.name} was not read yet` : `${s.name} ${FAILURES[s.failure]}, ${lastRead(s)}`;
+const FAILURES = { unreachable: 'could not be reached', http_error: 'answered with an error', timeout: 'took too long to answer', too_large: 'sent too much data', too_many_redirects: 'redirected too often', blocked_address: 'led to an address that is not allowed', unreadable: 'sent something that can\'t be read', empty: 'sent an empty list' };
+
+const SUPPORT = ['ended', 'ends_soon', 'unknown', 'supported'];
+function supportRows() {
+  return Object.entries(chosen).filter(([id, v]) => v && tool(id).has_versions).map(([id, version]) => {
+    const found = tool(id).versions.find(v => v.version === version) || V(version, 'unknown');
+    return { ...found, name: tool(id).name };
+  }).sort((a, b) => SUPPORT.indexOf(a.support) - SUPPORT.indexOf(b.support) || ((a.support_ends_on || '9999') < (b.support_ends_on || '9999') ? -1 : 1));
+}
+const supportLabel = r => ({
+  ended: 'Support ended',
+  ends_soon: r.days_left === 0 ? 'Support ends today' : `Support ends in ${count(r.days_left, 'day')}`,
+  unknown: 'Support date unknown', supported: 'Supported' })[r.support];
+const supportClass = r => 'l' + (SUPPORT.indexOf(r.support) + 1);
+const supportDate = r => r.support_ends_on ? { ended: 'last day was ', ends_soon: 'last day is ', supported: 'until ' }[r.support] + date(r.support_ends_on)
+  : ({ ended: 'date unknown', supported: 'no end date announced', unknown: 'no date from endoflife.date for this version' })[r.support];
+
+/* What was not checked (rule 32). An empty list means that everything was. */
+function gaps() {
+  const st = S.status;
+  if (!st) return ['We can\'t tell how fresh the news is, because the status could not be loaded.'];
+  const feeds = st.sources.filter(s => s.kind === 'news'), out = [], bad = state => feeds.filter(s => s.state === state);
+  /* The server decides what is out of date. The clock of the browser can be wrong, so no "hours ago" here. */
+  if (st.out_of_date) out.push(!st.last_update_at ? 'No news source was read yet.'
+    : `The news is out of date. The last update was ${when(st.last_update_at)}.${st.oldest_pending_since ? ` New items have been waiting since ${when(st.oldest_pending_since)}.` : ''}`);
+  const failed = bad('failed'), waiting = bad('waiting');
+  if (failed.length === 1) out.push(trouble(failed[0]) + '.');
+  if (failed.length > 1) out.push(`${failed.length} of ${count(feeds.length, 'news source')} could not be read: ${list(failed.map(s => s.name))}.`);
+  if (waiting.length && st.last_update_at) out.push(`${list(waiting.map(s => s.name))} ${waiting.length === 1 ? 'was' : 'were'} not read yet.`);
+  if (st.pending_items) out.push(`${count(st.pending_items, 'new item')} ${st.pending_items === 1 ? 'is' : 'are'} still being checked.`);
+  return out;
+}
+
+/* The sentence at the top of the news */
+function answer() {
+  const found = affecting(), missing = gaps(), support = supportRows();
+  const due = support.filter(r => r.support === 'ended' || r.support === 'ends_soon');
+  const at = n => found.filter(s => level(s) === n);
+  const names = stories => {
+    const all = [...new Set(stories.flatMap(mine))].map(id => tool(id).name);
+    return all.length > 3 ? all.slice(0, 2).join(', ') + ` and ${all.length - 2} more` : list(all);
+  };
+  const supportText = due.length ? list(due.map(r => `${r.name} ${r.version}`)) : '';
+  const supportLine = due.length ? `Support has ended or ends soon: ${supportText}.` : '';
+  const others = n => found.length - n ? `${count(found.length - n, 'more story', 'more stories')} about your tools below.` : '';
+  if (!Object.keys(chosen).length) return { cls: '', title: 'Choose your tools to see what affects you', text: ['Until then, this page only shows the latest news.'], choose: true };
+  if (at(0).length) return { cls: 'l1', title: `Act today: attackers use ${at(0).length === 1 ? 'a hole' : 'holes'} in ${names(at(0))}`, text: ['Check if your version is affected. Stack Radar shows news for every version.', others(at(0).length), supportLine] };
+  if (at(1).length) return { cls: 'l2', title: `Check today: high risk in ${names(at(1))}`, text: [at(1).some(s => s.cves.some(c => c.exploited === 'unknown')) ? 'It is unknown if attackers already use it.' : 'It is not on the list of known attacks of CISA.', others(at(1).length), supportLine] };
+  if (at(2).length) return { cls: 'l3', title: `Have a look: urgency unknown for ${names(at(2))}`, text: ['Facts are missing. That doesn\'t mean it is harmless.', others(at(2).length), supportLine] };
+  if (found.length) return { cls: missing.length ? 'l3' : '', title: missing.length ? 'Nothing urgent found so far, but not everything was checked' : 'Nothing urgent today', text: [`${count(found.length, 'story', 'stories')} about your tools below.`, supportLine] };
+  if (missing.length) return { cls: 'l3', title: 'Nothing found for your tools so far, but not everything was checked', text: [supportLine], reasons: missing };
+  if (due.length) return { cls: 'l2', title: `No news affects your tools, but check the support of ${supportText}`, text: [] };
+  return { cls: '', title: 'Nothing affects your tools', text: [`All ${S.status.sources.filter(s => s.kind === 'news').length} news sources were read, the last one ${when(S.status.last_update_at)}.`] };
+}
+
+/* ---------- Text helpers ---------- */
+const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const count = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+const list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+const date = day => new Date(day + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+const clock = t => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+const dayName = t => {
+  const d = new Date(t), back = Math.round((new Date(NOW).setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5);
+  return ['today', 'yesterday'][back] || d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+};
+const when = t => `${dayName(t)} at ${clock(t)}`;
+const cap = t => t[0].toUpperCase() + t.slice(1);
+const itemTime = (i, short) => i.published_at ? (short ? clock(i.published_at) : cap(when(i.published_at)))
+  : `Date unknown, first seen ${short ? clock(i.first_seen_at) : when(i.first_seen_at)}`;
+const storyTime = (s, short) => itemTime(s.items.find(i => (i.published_at || i.first_seen_at) === s.latest_at), short);
+const go = path => `#/${path}?state=${stateId}`;
+const out = (url, text) => `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(text)}<span class="hidden"> (opens in a new tab)</span></a>`;
+const UNKNOWN = '<span class="q">unknown</span>';
+const label = n => LABELS[n] ? `<span class="label l${n + 1}">${LABELS[n]}</span>` : '';
+/* Rounded down, so that 9.96% doesn't look like the 10% of "High risk" */
+const percent = p => p < 0.01 ? 'under 1%' : Math.floor(p * 1000 + 1e-6) / 10 + '%';
+
+/* ---------- Parts ---------- */
+function factLine(s) {
+  if (level(s) === 4) return '';
+  /* Security news without a CVE number: all three are unknown (rule 21) */
+  const c = s.cves[0] || { exploited: 'unknown', cvss_score: null, attack_probability: null };
+  return `<dl class="facts">
+    <div><dt>Attackers use it:</dt> <dd>${c.exploited === 'unknown' ? UNKNOWN : c.exploited}</dd></div>
+    <div><dt>Severity:</dt> <dd>${c.cvss_score === null ? UNKNOWN : `${c.cvss_score.toFixed(1)} ${c.severity}`}</dd></div>
+    <div><dt>Likelihood of an attack:</dt> <dd>${c.attack_probability === null ? UNKNOWN : percent(c.attack_probability)}</dd></div>
+  </dl>${s.cves.length > 1 ? `<p class="small soft">Facts of the most urgent of ${s.cves.length} holes</p>` : ''}`;
+}
+function card(s, short) {
+  const n = level(s), first = s.items[0], H = short ? 'h4' : 'h3', own = mine(s);
+  const about = own.length ? `<b>Your tools: ${esc(list(own.map(id => tool(id).name)))}</b>` : s.tools.length ? `About ${esc(list(s.tools.map(id => tool(id).name)))}` : '';
+  return `<li><article class="story ${short ? 'short' : ''}">
+    <p class="when">${storyTime(s, short)}</p>
+    <div class="bar l${n + 1}">
+      ${short ? '' : label(n)}
+      <${H}>${out(first.url, first.headline)}</${H}>
+      ${!short && first.snippet ? `<p class="snippet">${esc(first.snippet)}</p>` : ''}
+      ${short ? label(n) : ''}
+      ${factLine(s)}
+      ${about ? `<p class="small">${about}</p>` : ''}
+      <p class="links">${s.items.map(i => out(i.url, i.source_name)).join('')}<a href="${go('story/' + s.id)}">Details<span class="hidden">: ${esc(first.headline)}</span></a></p>
+    </div></article></li>`;
+}
+const KEY = [
+  'CISA, a US agency, has seen real attacks. Act first here.',
+  'Severity is 7.0 or more, or an attack in the next 30 days has a chance of 10% or more. Attackers don\'t use it as far as CISA knows, or that is unknown. The card says which.',
+  'At least one fact is missing. It can be harmless or very bad.',
+  'All three facts are known, and none of them is high.',
+  'News without a security hole has no label.'];
+const legend = () => `<details><summary>What the labels mean</summary><ul class="key">${KEY.map((t, i) => `<li class="bar l${i + 1}">${label(i)}<p>${t}</p></li>`).join('')}</ul></details>`;
+function sourcesBox() {
+  if (!S.status) return '';
+  const word = s => s.state === 'ok' ? `read ${when(s.last_success_at)}` : s.state === 'waiting' ? '<b>not read yet</b>'
+    : `<b>failed:</b> ${FAILURES[s.failure]}, ${lastRead(s)}`;
+  const failed = S.status.sources.filter(s => s.state !== 'ok').length;
+  return `<details><summary>Sources${failed ? `, ${failed} not read` : ''}</summary><ul class="rows">${S.status.sources.map(s =>
+    `<li><span>${esc(s.name)}${s.kind === 'facts' ? ' (facts)' : ''}</span><span class="soft">${word(s)}</span></li>`).join('')}</ul></details>`;
+}
+const notReady = (what) => S.phase === 'loading'
+  ? `<div aria-busy="true"><h1 tabindex="-1">Loading ${what}</h1><div aria-hidden="true">${'<div class="ghost"></div>'.repeat(7)}</div></div>`
+  : `<div class="answer l3"><h1 tabindex="-1">Error: ${what} could not be loaded</h1><p>The server doesn't answer. We don't know if something affects your tools.</p><button type="button" class="button" data-do="retry">Try again</button></div>`;
+
+/* ---------- Screens ---------- */
+const TOPICS = { all: 'All', security: 'Security', ai: 'AI', cloud: 'Cloud' };
+function newsList() {
+  const all = S.stories.filter(s => topic === 'all' || s.topics.includes(topic));
+  let day = '', html = '';
+  for (const s of all.slice(0, shown)) {
+    const d = cap(dayName(s.latest_at));
+    if (d !== day) { html += `${day ? '</ul>' : ''}<h3 class="day">${d}</h3><ul>`; day = d; }
+    html += card(s, true);
+  }
+  const left = all.length - shown;
+  return all.length ? `${html}</ul>${left > 0 ? `<button class="more" type="button" data-do="more">Show ${Math.min(50, left)} more</button>` : ''}`
+    : `<p>${gaps().length ? 'No stories yet, but not everything was checked.' : 'No stories in the last 14 days.'}</p>`;
+}
+function newsScreen() {
+  if (S.phase !== 'ready') return notReady('the news');
+  const a = answer(), found = affecting(), missing = gaps(), has = Object.keys(chosen).length;
+  const due = supportRows().filter(r => r.support === 'ended' || r.support === 'ends_soon');
+  const badFacts = S.status ? S.status.sources.filter(s => s.kind === 'facts' && s.state !== 'ok') : [];
+  const retry = S.status ? '' : '<button type="button" data-do="retry">Try again</button>';
+  const reasons = `<ul class="reasons">${missing.map(m => `<li>${esc(m)}</li>`).join('')}</ul>${retry}`;
+  return `<section class="answer ${a.cls}"><h1 tabindex="-1">${esc(a.title)}</h1>
+      ${a.reasons ? reasons : ''}
+      ${a.text.filter(Boolean).length ? `<p>${esc(a.text.filter(Boolean).join(' '))}</p>` : ''}
+      ${a.choose ? `<a class="button" href="${go('tools')}">Choose tools</a>` : ''}</section>
+    ${missing.length && !a.reasons ? `<div class="gaps"><p><b>Not everything was checked</b></p>${reasons}</div>` : ''}
+    ${badFacts.length ? `<div class="gaps"><p><b>Some facts may be old or missing.</b> ${badFacts.map(trouble).join('. ')}.</p></div>` : ''}
+    <div class="news">
+      ${found.length ? `<section class="affects"><div class="headrow"><h2>Affects you</h2><span class="small soft">Most urgent first</span></div><ul>${found.map(s => card(s)).join('')}</ul></section>` : ''}
+      ${has ? `<div class="side">
+        ${due.length ? `<section><h2>Support</h2><ul>${due.map(r => `<li><b>${esc(r.name)} ${esc(r.version)}</b><br><span class="label ${supportClass(r)}">${supportLabel(r)}</span><br><span class="small">${supportDate(r)}</span></li>`).join('')}</ul><p><a href="${go('support')}">All support dates</a></p></section>` : ''}
+        <section><h2>Your tools</h2><p>${esc(list(Object.keys(chosen).map(id => tool(id).name)))}</p><p><a href="${go('tools')}">Change tools</a></p></section>
+      </div>` : ''}
+      <section class="latest"><div class="headrow"><h2>Latest news</h2>
+        <div class="filter" role="group" aria-label="Filter the latest news by topic">${Object.entries(TOPICS).map(([id, t]) => `<button type="button" data-topic="${id}" aria-pressed="${id === topic}">${t}</button>`).join('')}</div></div>
+        <div id="list">${newsList()}</div></section>
+      <div class="latest">${legend()}${sourcesBox()}</div>
+    </div>`;
+}
+
+const versionBox = t => {
+  if (!(t.id in chosen) || !t.has_versions) return '';
+  if (!t.versions.length) return `<p class="version">${chosen[t.id] ? `Version ${esc(chosen[t.id])}. ` : ''}The versions could not be read yet.</p>`;
+  return `<div class="version"><label for="v-${t.id}">Version of ${esc(t.name)}</label><select id="v-${t.id}" data-version="${t.id}">
+    <option value="">Not chosen</option>${t.versions.map(v => `<option ${v.version === chosen[t.id] ? 'selected' : ''}>${esc(v.version)}</option>`).join('')}</select></div>`;
+};
+const chosenBox = () => {
+  const ids = Object.keys(chosen);
+  return `<h2>${ids.length ? count(ids.length, 'tool') + ' chosen' : 'No tools chosen yet'}</h2>
+    <ul>${ids.map(id => `<li>${esc(tool(id).name)} ${chosen[id] ? esc(chosen[id]) : tool(id).has_versions ? '<span class="soft">no version chosen</span>' : ''}</li>`).join('')}</ul>
+    <p><a class="button" href="${go('news')}">${ids.length ? 'See what affects you' : 'Go to the news'}</a></p>`;
+};
+function toolsScreen() {
+  if (S.phase !== 'ready') return notReady('the tools');
+  return `<h1 tabindex="-1">Your tools</h1>
+    <p class="intro">Choose what you use. The version is only used for support dates. News is shown for every version.</p>
+    <p class="intro">${S.storage ? 'Your choice stays in this browser and is never sent.' : ''}</p>
+    ${S.storage ? '' : '<div class="gaps"><p><b>Your browser doesn\'t let us save the choice.</b> It works until you close this tab.</p></div>'}
+    <div class="picker"><section aria-label="All tools">
+      <div class="find"><label for="find">Find a tool</label><input type="search" id="find" autocomplete="off"></div>
+      <ul class="tools">${TOOLS.map(t => `<li data-name="${esc(t.name.toLowerCase())}"><label class="pick"><input type="checkbox" data-tool="${t.id}" ${t.id in chosen ? 'checked' : ''}><span>${esc(t.name)}</span></label><div data-box="${t.id}">${versionBox(t)}</div></li>`).join('')}</ul>
+      <p id="nomatch" hidden>No tool with this name. Stack Radar knows ${TOOLS.length} tools.</p></section>
+      <div class="side"><section id="chosen">${chosenBox()}</section></div></div>`;
+}
+
+function storyScreen(id) {
+  if (S.phase !== 'ready') return notReady('this story');
+  const back = `<a class="back" href="${go('news')}">Back to the news</a>`;
+  const s = S.stories.find(x => x.id === id);
+  if (!s) return `${back}<h1 tabindex="-1">This story is no longer available</h1><p class="intro">Stories stay for 14 days. This one is older, or it was joined with another story.</p>`;
+  const n = level(s), first = s.items[0], own = mine(s);
+  const holes = s.cves;
+  return `${back}<div class="lead bar l${n + 1}">${label(n)}
+      <h1 tabindex="-1">${out(first.url, first.headline)}</h1>
+      ${first.snippet ? `<p>${esc(first.snippet)}</p>` : ''}
+      <p class="small soft">Newest article: ${storyTime(s)}. Topic: ${list(s.topics.map(t => TOPICS[t]))}.</p>
+      ${own.length ? `<p><b>Your tools: ${esc(list(own.map(t => tool(t).name)))}</b></p>` : s.tools.length ? `<p>About ${esc(list(s.tools.map(t => tool(t).name)))}, not one of your tools.</p>` : ''}</div>
+    ${holes.length ? `<section class="block"><h2>${count(holes.length, 'security hole')}</h2><ul class="holes">${holes.map(c => `<li>
+        <h3 class="code">${out(c.url, c.id)}</h3>${label(level(c))}
+        <dl><div><dt>Do attackers use it?</dt><dd>${c.exploited === 'yes' ? `<b>Yes</b>, on the list of CISA since ${date(c.exploited_since)}` : c.exploited === 'no' ? '<b>No</b>, not on the list of CISA' : UNKNOWN + ', the list of CISA is missing or too old'}</dd></div>
+        <div><dt>How severe is it?</dt><dd>${c.cvss_score === null ? UNKNOWN + ', we have no score from NVD' : `<b>${c.cvss_score.toFixed(1)} of 10, ${c.severity}</b>, says NVD`}</dd></div>
+        <div><dt>How likely is an attack?</dt><dd>${c.attack_probability === null ? UNKNOWN + ', we have no value from EPSS' : `<b>${percent(c.attack_probability)}</b> in the next 30 days, says EPSS`}</dd></div></dl></li>`).join('')}</ul></section>`
+      : n === 2 ? '<section class="block"><h2>No security hole named</h2><p class="intro">This is security news without a CVE number, so severity, likelihood and attacks are unknown.</p></section>' : ''}
+    <section class="block"><h2>${s.items.length === 1 ? '1 site wrote about it' : count(s.items.length, 'article') + ' about it'}</h2><ul class="written">${s.items.map(i => `<li><b>${esc(i.source_name)}</b> <span class="small soft">${itemTime(i)}</span><br>${out(i.url, i.headline)}</li>`).join('')}</ul></section>
+    <div class="block">${legend()}</div>`;
+}
+
+function supportScreen() {
+  if (S.phase !== 'ready') return notReady('the support dates');
+  const rows = supportRows(), ids = Object.keys(chosen);
+  const ask = ids.filter(id => tool(id).has_versions && !chosen[id]), without = ids.filter(id => !tool(id).has_versions);
+  if (!ids.length) return `<h1 tabindex="-1">Support dates</h1><p class="intro">Choose your tools and their versions to see when support ends.</p><p class="intro"><a class="button" href="${go('tools')}">Choose tools</a></p>`;
+  return `<h1 tabindex="-1">Support dates</h1><p class="intro">After the last day of support there are no more security fixes. The dates come from endoflife.date.</p>
+    <ul class="support">${rows.map(r => `<li class="bar ${supportClass(r)}"><b>${esc(r.name)} ${esc(r.version)}</b><span class="label ${supportClass(r)}">${supportLabel(r)}</span><span>${cap(supportDate(r))}</span></li>`).join('')}
+    ${ask.map(id => `<li class="bar"><b>${esc(tool(id).name)}</b><span class="soft">No version chosen</span><a href="${go('tools/' + id)}">Choose a version<span class="hidden"> of ${esc(tool(id).name)}</span></a></li>`).join('')}</ul>
+    ${without.length ? `<p class="intro soft">Without versions: ${esc(list(without.map(id => tool(id).name)))}.</p>` : ''}
+    <p class="intro"><a href="${go('tools')}">Change tools and versions</a></p>`;
+}
+
+function header(screen) {
+  const st = S.status, loading = S.phase === 'loading';
+  const text = loading ? 'Last update: loading' : !st || S.phase === 'error' ? 'Last update unknown' : !st.last_update_at ? 'Not updated yet'
+    : st.out_of_date ? `Out of date. Last update ${when(st.last_update_at)}` : `Last update ${when(st.last_update_at)}`;
+  const old = !loading && (!st || S.phase === 'error' || st.out_of_date);
+  const nav = { news: 'News', tools: 'Your tools', support: 'Support dates' };
+  document.getElementById('top').innerHTML = `<span class="brand">Stack Radar</span><span class="updated ${old ? 'old' : ''}">${text}</span>
+    <nav aria-label="Main">${Object.entries(nav).map(([id, t]) => `<a href="${go(id)}" ${id === screen ? 'aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`;
+}
+
+/* ---------- Addresses: #/news  #/tools  #/tools/redis  #/story/s1  #/support ---------- */
+const main = document.getElementById('main'), live = document.getElementById('live'), stateBox = document.getElementById('state');
+let started = false;
+function show() {
+  const [path, query = ''] = location.hash.slice(2).split('?');
+  const [screen, id] = path.split('/'), wanted = new URLSearchParams(query).get('state') || 'act';
+  if (wanted !== stateId) setState(wanted);
+  stateBox.value = stateId;
+  const name = ['tools', 'story', 'support'].includes(screen) ? screen : 'news';
+  header(name);
+  main.innerHTML = { news: newsScreen, tools: toolsScreen, story: () => storyScreen(id), support: supportScreen }[name]();
+  const h1 = main.querySelector('h1');
+  document.title = `${h1.textContent.replace(' (opens in a new tab)', '')} - Stack Radar`;
+  if (started) { scrollTo(0, 0); (name === 'tools' && document.getElementById('v-' + id) || h1).focus(); }
+  started = true;
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.id === 'skip') main.focus();
+  if (b.dataset.do === 'retry') location.hash = location.hash.replace(/\?.*|$/, '?state=act');
+  if (b.dataset.topic) {
+    topic = b.dataset.topic; shown = 50;
+    main.querySelectorAll('[data-topic]').forEach(x => x.setAttribute('aria-pressed', x === b));
+    document.getElementById('list').innerHTML = newsList();
+    live.textContent = count(S.stories.filter(s => topic === 'all' || s.topics.includes(topic)).length, 'story', 'stories');
+  }
+  if (b.dataset.do === 'more') {
+    const before = shown; shown += 50;
+    document.getElementById('list').innerHTML = newsList();
+    document.querySelectorAll('#list h4 a')[before].focus();
+  }
+});
+document.addEventListener('change', e => {
+  const { tool: id, version } = e.target.dataset;
+  if (e.target === stateBox) location.hash = `${location.hash.split('?')[0] || '#/news'}?state=${stateBox.value}`;
+  if (e.target.id === 'look') document.documentElement.style.colorScheme = e.target.value;
+  if (id) {
+    if (e.target.checked) chosen[id] = ''; else delete chosen[id];
+    main.querySelector(`[data-box="${id}"]`).innerHTML = versionBox(tool(id));
+  }
+  if (version) chosen[version] = e.target.value;
+  if (id || version) document.getElementById('chosen').innerHTML = chosenBox();
+});
+document.addEventListener('input', e => {
+  if (e.target.id !== 'find') return;
+  const text = e.target.value.trim().toLowerCase(), rows = [...main.querySelectorAll('.tools li')];
+  rows.forEach(li => { li.hidden = !li.dataset.name.includes(text); });
+  document.getElementById('nomatch').hidden = rows.some(li => !li.hidden);
+});
+stateBox.innerHTML = Object.entries(STATES).map(([group, items]) => `<optgroup label="${group}">${Object.entries(items).map(([id, [text]]) => `<option value="${id}">${esc(text)}</option>`).join('')}</optgroup>`).join('');
+addEventListener('hashchange', show);
+show();
+</script>
+</body>
+</html>
