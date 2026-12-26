@@ -1,4 +1,4 @@
-"""3a-19: no open database port, and nothing runs as root."""
+"""3a-19 and 3b-16: only the web port is open, and nothing runs as root."""
 
 from pathlib import Path
 
@@ -7,12 +7,17 @@ import yaml
 ROOT = Path(__file__).parents[2]
 
 
-def test_no_port_is_open_and_nothing_runs_as_root():
+def test_only_the_web_port_is_open_and_nothing_runs_as_root():
     services = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]
-    assert set(services) == {"db", "fetcher", "matcher", "api"}
-    for service in services.values():
-        assert "ports" not in service and "network_mode" not in service
-    assert services["db"]["user"] == "postgres"
-    lines = (ROOT / "services" / "Dockerfile").read_text().splitlines()
-    users = [line.split()[1] for line in lines if line.startswith("USER ")]
-    assert users and users[-1].split(":")[0] not in ("0", "root")
+    assert set(services) == {"db", "fetcher", "matcher", "api", "web"}
+    for name, service in services.items():
+        assert "network_mode" not in service
+        assert ("ports" in service) == (name == "web")
+        # db has no Dockerfile of ours. The others must not override its USER.
+        assert service.get("user") == ("postgres" if name == "db" else None)
+    assert services["web"]["ports"] == ["127.0.0.1:${WEB_PORT:-8080}:8080"]
+    for folder in ("services", "web"):
+        lines = (ROOT / folder / "Dockerfile").read_text().splitlines()
+        final = max(i for i, line in enumerate(lines) if line.startswith("FROM "))
+        users = [line.split()[1] for line in lines[final:] if line.startswith("USER ")]
+        assert users and users[-1].split(":")[0] not in ("0", "root")
