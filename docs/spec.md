@@ -25,11 +25,11 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 ### When a story affects a tool
 
 7. A story affects a tool if the headline or the kept snippet of one of its items names it. Names and other spellings come from `tools.yaml`. Only whole words count; upper and lower case don't matter.
-8. **A name that is also a normal word** (Go, Rust, React, Helm) is marked in `tools.yaml`. It counts only with this exact capital letter and a version number right after it ("Go 1.26"), or inside a longer spelling from `tools.yaml` ("Go compiler", "Golang").
+8. **A name that is also a normal word** (Go, Rust, React, Helm) is marked in `tools.yaml`. It counts only in three cases: with this exact capital letter and a version number right after it ("Go 1.26"); with this exact capital letter in an item that names a CVE number in its headline or kept snippet; inside a longer spelling from `tools.yaml` ("Go compiler", "Golang"). "React to" and "Go to" are "must not match" phrases (rule 9).
 9. Text covered by one of the tool's "must not match" phrases doesn't count. The same name elsewhere in the text still does.
 10. The longest name wins: "GitHub Actions" is GitHub Actions, not GitHub as well.
 11. The reader's version doesn't filter stories. It is used for support dates only.
-12. `tools.yaml` starts with: AWS, Amazon EC2, Amazon EKS, Amazon RDS, Amazon S3, AWS Lambda, Azure, Google Cloud, Kubernetes, Docker, containerd, Helm, Terraform, NGINX, Prometheus, Grafana, GitHub, GitHub Actions, GitLab, Jenkins, Linux, Ubuntu, Debian, Windows, macOS, Python, Node.js, Go, Java, Rust, PHP, React, PostgreSQL, MySQL, Redis, MongoDB, OpenSSL, Chrome, OpenAI, Claude, Gemini, Hugging Face.
+12. `tools.yaml` starts with: AWS, Amazon EC2, Amazon EKS, Amazon RDS, Amazon S3, AWS Lambda, Azure, Azure Kubernetes Service, Google Cloud, Kubernetes, Docker, containerd, Helm, Argo CD, Terraform, NGINX, Prometheus, Grafana, GitHub, GitHub Actions, GitLab, Jenkins, Linux, Ubuntu, Debian, Windows, macOS, Python, Node.js, Go, Java, Rust, PHP, React, PostgreSQL, MySQL, Redis, MongoDB, Databricks, OpenSSL, Chrome, OpenAI, Claude, Gemini, Hugging Face.
 
 ### When two items are the same story
 
@@ -119,7 +119,7 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 - **3a-4** The same feed read twice leaves the number of items and stories unchanged.
 - **3a-5** A corrected headline: the story shows the new headline and the new tools, there is still one item, and its first-seen time is unchanged.
 - **3a-6** An item without a date, with a broken date, and one dated tomorrow each appear once with `published_at: null`. A second read doesn't make them newer.
-- **3a-7** Tools are found by rules 7 to 10. Tests include: "Go to market faster" gives none, "Go 1.26 is out" gives Go, "Attackers react to Docker flaw" gives Docker only, "GitHub Actions adds caching" gives GitHub Actions only, "JavaScript news" doesn't give Java. A CVE number after character 200 of the feed text is found and sets the urgency, the stored snippet still ends at 200, and two items that share only such a number stay two stories.
+- **3a-7** Tools are found by rules 7 to 10. Tests include: "Go to market faster" gives none, "Go 1.26 is out" gives Go, "Attackers react to Docker flaw" gives Docker only, "GitHub Actions adds caching" gives GitHub Actions only, "JavaScript news" doesn't give Java, "Critical flaw in React" gives none, "Critical flaw in React, CVE-2026-0001" gives React, "Attackers React to Docker flaw CVE-2026-0001" gives Docker only. A CVE number after character 200 of the feed text is found and sets the urgency, the stored snippet still ends at 200, and two items that share only such a number stay two stories.
 - **3a-8** Grouping follows rules 13 to 17. Tests include: the same CVE from two sites gives one story; {CVE A} and {CVE A, CVE B} give two; similar headlines from two sites in 48 hours give one; the same after 49 hours give two; "Kubernetes 1.34 released" and "Kubernetes 1.35 released" give two; two similar headlines of one site give two. (R5)
 - **3a-9** Each row of the urgency table has a test, also with one fact missing at a time. A CVE without a score is never `lower`. NVD's own 9.8 (CVSS 3.1) next to a vendor's 6.9 (CVSS 4.0) gives 9.8, critical. (R4, D5)
 - **3a-10** With CISA, EPSS and NVD all off, stories still arrive and their facts are unknown. When the sources are back, the facts appear without a new item.
@@ -194,5 +194,5 @@ Until there is an answer, the default holds.
 1. **Versions and security holes.** Should a story be hidden if the reader's version is not affected? Default: no. The story shows for every version, because the data is often late or incomplete, and a wrong "not affected" is worse than one card too many.
 2. **Who can open the demo on EKS?** There is no login. Default: only the network address the owner enters at the start, not the whole internet.
 3. **Ars Technica.** Its feed also has science, games and film. Default: all of it appears under "cloud", as the brief says.
-4. **The tools in rule 12.** Is one missing that you use? Default: this list.
-5. **Same CVE or same set of CVEs?** `.claude/agents/backend.md` says two items are the same story "if they name the same CVE". Rule 13 asks for exactly the same set, so a roundup of many holes doesn't pull separate stories into one card. Default: rule 13. Then that line in `backend.md` has to change before step 3a.
+4. **The tools in rule 12.** Answered: Azure Kubernetes Service, Argo CD and Databricks were added.
+5. **Same CVE or same set of CVEs?** Answered: exactly the same set, as in rule 13, so a roundup of many holes doesn't pull separate stories into one card. `.claude/agents/backend.md` says the same.
