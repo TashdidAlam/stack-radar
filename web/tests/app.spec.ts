@@ -1,0 +1,462 @@
+import { ago, choose, cve, expect, item, source, status, story, test, TOOLS } from './fixtures'
+import type { Page } from '@playwright/test'
+
+const affects = (page: Page) => page.locator('.affects')
+const latest = (page: Page) => page.locator('section.latest')
+const h1 = (page: Page) => page.locator('h1')
+const back = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event('focus')))
+
+test('3b-1: topic filter, headline opens the original in a new tab', async ({ page, context, api }) => {
+  api.answers.stories = [
+    story('A security hole', 'lower'),
+    story('A model news', 'news', [], { topics: ['ai'] }),
+    story('A cloud news', 'news'),
+  ]
+  await page.goto('/')
+  await expect(latest(page).locator('article')).toHaveCount(3)
+  for (const [filter, headline] of [['Security', 'A security hole'], ['AI', 'A model news'], ['Cloud', 'A cloud news']]) {
+    await page.getByRole('button', { name: filter, exact: true }).click()
+    await expect(latest(page).locator('article')).toHaveCount(1)
+    await expect(latest(page).locator('h4')).toContainText(headline)
+  }
+  await page.getByRole('button', { name: 'All', exact: true }).click()
+
+  const link = page.getByRole('link', { name: /^A cloud news/ })
+  await expect(link).toHaveAttribute('target', '_blank')
+  await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+  await context.route('https://news.example/**', route => route.fulfill({ body: 'the article', contentType: 'text/html' }))
+  const [tab] = await Promise.all([context.waitForEvent('page'), link.click()])
+  await tab.waitForLoadState()
+  expect(tab.url()).toContain('https://news.example/')
+  expect(await tab.evaluate(() => window.opener)).toBeNull()
+})
+
+test('3b-2: choose and remove tools with a version, kept after reload, shown in a second tab', async ({ page, context }) => {
+  await page.goto('/#/tools')
+  const second = await context.newPage()
+  await second.goto('/#/tools')
+  await expect(second.getByRole('checkbox', { name: 'Kubernetes' })).not.toBeChecked()
+
+  await page.getByRole('checkbox', { name: 'Kubernetes' }).check()
+  await page.getByLabel('Version of Kubernetes').selectOption('1.32')
+  await page.getByRole('checkbox', { name: 'GitHub Actions' }).check()
+  await expect(page.getByLabel('Version of GitHub Actions')).toHaveCount(0)
+  await expect(second.getByLabel('Version of Kubernetes')).toHaveValue('1.32')
+
+  await page.reload()
+  await expect(page.getByRole('checkbox', { name: 'Kubernetes' })).toBeChecked()
+  await expect(page.getByLabel('Version of Kubernetes')).toHaveValue('1.32')
+  await page.getByRole('checkbox', { name: 'GitHub Actions' }).uncheck()
+  await expect(second.getByRole('checkbox', { name: 'GitHub Actions' })).not.toBeChecked()
+
+  await page.getByLabel('Find a tool').fill('postg')
+  await expect(page.getByRole('checkbox')).toHaveCount(1)
+  await page.getByLabel('Find a tool').fill('nothing like this')
+  await expect(page.getByText('No tool with this name')).toBeVisible()
+})
+
+test('3b-3: no request holds a tool, a version or a done mark', async ({ page, context, api }) => {
+  // Made-up names and numbers that can't be part of a request by chance.
+  api.answers.tools = [
+    { id: 'qzx-tool', name: 'Qzxware', has_versions: true, support_checked_at: ago(1), versions: [
+      { version: '73.19', support: 'ended', support_ends_on: '2026-01-01', days_left: -300 },
+    ] },
+  ]
+  const urgent = story('Hole in a thing', 'high', ['qzx-tool'])
+  api.answers.stories = [urgent]
+
+  await page.goto('/#/tools')
+  await page.getByRole('checkbox', { name: 'Qzxware' }).check()
+  await page.getByLabel('Version of Qzxware').selectOption('73.19')
+  await page.getByRole('link', { name: 'See what affects you' }).click()
+  await page.getByRole('button', { name: /^Mark as done/ }).click()
+  await page.locator('.group summary').click()
+  await page.getByRole('link', { name: /^Details/ }).first().click()
+  await expect(h1(page)).toContainText('Hole in a thing')
+  await page.getByRole('link', { name: 'Support dates', exact: true }).click()
+  await expect(page.locator('.support')).toContainText('73.19')
+  await page.goto('/#/tools/qzx-tool')
+  await page.reload()
+  await expect(page.getByLabel('Version of Qzxware')).toHaveValue('73.19')
+  await page.getByRole('link', { name: 'News', exact: true }).click()
+  await back(page)
+
+  expect(api.requests.length).toBeGreaterThan(5)
+  const secrets = ['qzx', '73.19', urgent.id, urgent.cves[0].id, 'done']
+  for (const request of api.requests) {
+    const sent = JSON.stringify([request.url(), await request.allHeaders(), request.postData()]).toLowerCase()
+    for (const secret of secrets) expect(sent, request.url()).not.toContain(secret.toLowerCase())
+    expect(request.method()).toBe('GET')
+  }
+  expect(await context.cookies()).toEqual([])
+})
+
+test('3b-4: "Affects you" by rule 22, the news list in steps of 50', async ({ page, context, api }) => {
+  await choose(context, { kubernetes: '' })
+  api.answers.stories = [
+    ...Array.from({ length: 60 }, (_, i) => story(`Plain ${i}`, 'news', ['kubernetes'], { hours: 1 + i / 10 })),
+    story('Lower one', 'lower', ['kubernetes'], { hours: 8 }),
+    story('High one', 'high', ['kubernetes'], { hours: 9 }),
+    story('Exploited one', 'exploited', ['kubernetes'], { hours: 10 }),
+    story('Not mine', 'exploited', ['nginx'], { hours: 11 }),
+  ]
+  await page.goto('/')
+  await expect(affects(page).locator('h3')).toHaveText([
+    /^Exploited one/, /^High one/, /^Lower one/, /^Plain 0/, /^Plain 1/, /^Plain 2/, /^Plain 3/, /^Plain 4/,
+  ])
+  await expect(latest(page).locator('article')).toHaveCount(50)
+  await page.getByRole('button', { name: 'Show 14 more' }).click()
+  await expect(latest(page).locator('article')).toHaveCount(64)
+  await page.getByRole('button', { name: 'Show 55 more about your tools' }).click()
+  await expect(affects(page).locator('article')).toHaveCount(63)
+  await expect(affects(page).locator('article').nth(8).getByRole('link').first()).toBeFocused()
+})
+
+test('3b-5: severity, likelihood, attacks; a missing value reads "unknown"', async ({ page, context, api }) => {
+  await choose(context, { kubernetes: '' })
+  const all = story('All unknown', 'unknown', ['kubernetes'])
+  api.answers.stories = [
+    story('All known', 'lower', ['kubernetes'], { cves: [cve(1, 'lower')] }),
+    all,
+    story('No CVE at all', 'unknown', ['kubernetes'], { cves: [] }),
+  ]
+  await page.goto('/')
+  const card = (name: string) => affects(page).locator('article', { hasText: name })
+  await expect(card('All known').locator('.facts')).toHaveText(/use it: no.*4\.3 medium.*attack: 9\.9%/)
+  for (const name of ['All unknown', 'No CVE at all']) await expect(card(name).locator('.facts .q')).toHaveCount(3)
+  await card('All unknown').getByRole('link', { name: /^Details/ }).click()
+  await expect(page.locator('.holes dd .q')).toHaveCount(3)
+})
+
+test('3b-6: one card per story, with every source and a link to each article', async ({ page, api }) => {
+  api.answers.stories = [
+    story('Same story', 'news', [], {
+      items: ['Harbour Wire', 'Patch Ledger', 'Cloud Almanac'].map((name, i) =>
+        item(`Same story, told by ${name}`, { source_name: name, url: `https://news.example/${i}` })),
+    }),
+  ]
+  await page.goto('/')
+  await expect(latest(page).locator('article')).toHaveCount(1)
+  for (const [i, name] of ['Harbour Wire', 'Patch Ledger', 'Cloud Almanac'].entries()) {
+    await expect(latest(page).locator('.links').getByRole('link', { name: new RegExp(`^${name}`) })).toHaveAttribute('href', `https://news.example/${i}`)
+  }
+  await page.getByRole('link', { name: /^Details/ }).click()
+  await expect(page.locator('.written li')).toHaveCount(3)
+})
+
+test('3b-7: support page in order, due ones on the news page, asks for a version', async ({ page, context }) => {
+  await choose(context, {
+    kubernetes: '1.32', nodejs: '20', postgresql: '13', redis: '8', nginx: '1.30', mongodb: '', 'github-actions': '',
+  })
+  await page.goto('/#/support')
+  await expect(page.locator('.support b')).toHaveText([
+    'Node.js 20', 'PostgreSQL 13', 'Kubernetes 1.32', 'Redis 8', 'NGINX 1.30', 'MongoDB',
+  ])
+  await expect(page.locator('.support .label')).toHaveText([
+    'Support ended', 'Support ends today', 'Support ends in 23 days', 'Support date unknown', 'Supported', 'Support date unknown',
+  ])
+  await expect(page.locator('.support')).toContainText('No end date announced')
+  await page.getByRole('link', { name: 'News', exact: true }).click()
+  await expect(page.locator('.side li b')).toHaveText(['Node.js 20', 'PostgreSQL 13', 'Kubernetes 1.32'])
+
+  await page.goto('/#/tools')
+  await page.getByLabel('Version of NGINX').selectOption('')
+  await page.getByRole('link', { name: 'Support dates', exact: true }).click()
+  await page.getByRole('link', { name: 'Choose a version of NGINX' }).click()
+  await expect(page.getByLabel('Version of NGINX')).toBeFocused()
+})
+
+test('3b-8: foreign text is text, other links are not clickable', async ({ page, context, api }) => {
+  const nasty = '<script>window.ran=1</script> <img src=x onerror="window.ran=1"> &lt;b&gt;'
+  const bad = ['javascript:window.ran=1', 'data:text/html,x', 'file:///etc/passwd', '/api/stories', ' JavaScript:alert(1)']
+  await choose(context, { kubernetes: '' })
+  api.answers.stories = [
+    story(nasty, 'high', ['kubernetes'], { items: [item(nasty, { snippet: nasty, source_name: nasty })] }),
+    story('Bad links', 'exploited', ['kubernetes'], {
+      items: bad.map((url, i) => item('Bad links', { url, source_name: `Bad ${i}` })),
+      cves: [cve(2, 'exploited', { url: 'javascript:window.ran=1' })],
+    }),
+  ]
+  const response = await page.goto('/')
+  const card = affects(page).locator('article', { hasText: '<script>' })
+  await expect(card.locator('h3')).toContainText(nasty)
+  await expect(card.locator('.snippet')).toHaveText(nasty)
+  await expect(page.locator('main script, main img, main b b')).toHaveCount(0)
+  const badCard = affects(page).locator('article', { hasText: 'Bad links' })
+  await expect(badCard.getByRole('link')).toHaveText([/^Details/])
+  await badCard.getByRole('link', { name: /^Details/ }).click()
+  await expect(h1(page)).toHaveText('Bad links')
+  await expect(page.locator('.holes h3 a, .written a, h1 a')).toHaveCount(0)
+
+  const policy = response!.headers()['content-security-policy']
+  expect(policy).toContain("script-src 'self';")
+  expect(policy).not.toContain('unsafe')
+  // Under the policy, an inline script does not run.
+  await page.evaluate(() => {
+    const script = document.createElement('script')
+    script.textContent = 'window.ran = 1'
+    addEventListener('securitypolicyviolation', () => ((window as any).blocked = true))
+    document.body.append(script)
+  }).catch(() => {})
+  await page.waitForFunction(() => (window as any).blocked)
+  expect(await page.evaluate(() => (window as any).ran)).toBeUndefined()
+  // Made on purpose, so it is not an error of the test.
+  api.errors.length = 0
+})
+
+const failedFeed = source('Harbour Wire', { state: 'failed', failure: 'timeout' })
+const GAPS = [
+  { name: 'a failed source', status: status({ sources: [failedFeed, source('Patch Ledger')] }), says: 'Harbour Wire took too long to answer' },
+  { name: 'a source not read yet', status: status({ sources: [source('Patch Ledger', { state: 'waiting', last_success_at: null })] }), says: 'Patch Ledger was not read yet' },
+  { name: 'pending items', status: status({ pending_items: 12, oldest_pending_since: ago(0.1) }), says: '12 new items are still being checked' },
+  { name: 'news out of date', status: status({ out_of_date: true, last_update_at: ago(5) }), says: 'The news is out of date' },
+  { name: '/api/sources not answering', status: 503, says: "We can't tell how fresh the news is" },
+]
+for (const gap of GAPS) {
+  test(`3b-9: not "nothing affects you" alone with ${gap.name}`, async ({ page, context, api }) => {
+    await choose(context, { kubernetes: '' })
+    api.answers.status = gap.status
+    await page.goto('/')
+    await expect(h1(page)).toHaveText('Nothing found for your tools so far, but not everything was checked')
+    await expect(page.locator('.answer')).toContainText(gap.says)
+    await expect(page.getByText('Nothing affects your tools')).toHaveCount(0)
+    await expect(page.locator('.updated')).toBeVisible()
+    await expect(page.locator('.updated')).toContainText(/Last update|Out of date/)
+  })
+}
+
+test('3b-9, 3b-10: the states of 2-6', async ({ page, context, api }) => {
+  await page.goto('/')
+  await expect(h1(page)).toHaveText('Choose your tools to see what affects you')
+  await expect(page.locator('.updated')).toContainText(/^Last update (today|yesterday) at \d\d:\d\d$/)
+  await expect(latest(page)).toContainText('No stories in the last 14 days.')
+
+  await choose(context, { kubernetes: '' })
+  await page.reload()
+  await expect(h1(page)).toHaveText('Nothing affects your tools')
+  await expect(page.locator('.answer')).toContainText('All 2 news sources were read')
+
+  const release = api.holdSources()
+  await page.reload()
+  await expect(h1(page)).toHaveText('Loading the news')
+  await expect(page.locator('.updated')).toHaveText('Last update: loading')
+  release()
+  await expect(h1(page)).toHaveText('Nothing affects your tools')
+})
+
+for (const broken of ['stories', 'tools'] as const) {
+  test(`3b-10: /api/${broken} fails: an error with "Try again", no empty list`, async ({ page, api }) => {
+    api.answers[broken] = 503
+    await page.goto('/')
+    await expect(h1(page)).toHaveText('Error: the news could not be loaded')
+    await expect(page.getByText('No stories')).toHaveCount(0)
+    await expect(page.locator('.updated')).toHaveText('Last update unknown')
+    Object.assign(api.answers, { [broken]: broken === 'tools' ? TOOLS : [story('Back again', 'news')] })
+    await page.getByRole('button', { name: 'Try again' }).click()
+    await expect(h1(page)).toHaveText('Choose your tools to see what affects you')
+  })
+}
+
+test('3b-10: an answer that is not the API counts as an error', async ({ page, context }) => {
+  await context.route('**/api/stories', route => route.fulfill({ body: '<html>a login page</html>', contentType: 'text/html' }))
+  await page.goto('/')
+  await expect(h1(page)).toHaveText('Error: the news could not be loaded')
+})
+
+test('3b-11: stories only after sources, on every load; reload after 15 minutes', async ({ page, api }) => {
+  const paths = () => api.requests.map(r => new URL(r.url()).pathname).filter(p => p.startsWith('/api/'))
+  const count = (path: string) => paths().filter(p => p === path).length
+  await page.clock.install()
+
+  const check = async (loads: number, start: () => Promise<unknown>) => {
+    const release = api.holdSources()
+    await start()
+    await expect.poll(() => count('/api/sources')).toBe(loads)
+    await page.clock.runFor(2000)
+    await page.waitForTimeout(300)
+    expect(count('/api/stories')).toBe(loads - 1)
+    release()
+    await expect.poll(() => count('/api/stories')).toBe(loads)
+    await expect(page.locator('.updated')).toContainText('Last update today')
+  }
+  await check(1, () => page.goto('/'))
+  await check(2, () => page.reload())
+
+  await page.clock.fastForward('14:00')
+  await back(page)
+  await page.waitForTimeout(300)
+  expect(count('/api/sources')).toBe(2)
+
+  api.answers.stories = [story('Came in later', 'news')]
+  await page.clock.fastForward('02:00')
+  await check(3, () => back(page))
+  await expect(latest(page)).toContainText('Came in later')
+
+  // /api/sources failing does not stop the stories.
+  api.answers.status = 500
+  await page.clock.fastForward('16:00')
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await expect.poll(() => count('/api/stories')).toBe(4)
+  await expect(page.locator('.updated')).toHaveText('Last update unknown')
+})
+
+test('3b-12: unknown saved tools are ignored', async ({ page, context }) => {
+  await choose(context, { 'gone-tool': '9', constructor: '', __proto__: '', nginx: '0.1' })
+  await page.goto('/')
+  await expect(page.locator('.side')).toContainText('NGINX')
+  await page.goto('/#/support')
+  await expect(page.locator('.support b')).toHaveText(['NGINX 0.1'])
+  await expect(page.locator('.support .label')).toHaveText(['Support date unknown'])
+  await page.goto('/#/tools')
+  await expect(h1(page)).toHaveText('Your tools')
+  await expect(page.getByRole('heading', { name: '1 tool chosen' })).toBeVisible()
+  await expect(page.getByLabel('Version of NGINX')).toHaveValue('0.1')
+})
+
+test('3b-12: broken saved data does not stop the page', async ({ page, context }) => {
+  await context.addInitScript(() => localStorage.setItem('stack-radar', '{"tools":[1],"done":{"x":{"urgency":"?"}}'))
+  await page.goto('/')
+  await expect(h1(page)).toHaveText('Choose your tools to see what affects you')
+})
+
+for (const refused of ['reading and writing', 'writing']) {
+  test(`3b-12: the browser refuses ${refused}: the choice works until the tab closes`, async ({ page, context }) => {
+    await context.addInitScript(all => {
+      const no = () => { throw new DOMException('no', 'SecurityError') }
+      if (all) Object.defineProperty(window, 'localStorage', { get: no })
+      else Storage.prototype.setItem = no
+    }, refused !== 'writing')
+    await page.goto('/#/tools')
+    await expect(page.getByText("Your browser doesn't let us save the choice.")).toBeVisible()
+    await page.getByRole('checkbox', { name: 'Kubernetes' }).check()
+    await page.getByRole('checkbox', { name: 'NGINX' }).check()
+    await page.getByRole('link', { name: 'News', exact: true }).click()
+    await expect(page.locator('.side')).toContainText('Kubernetes and NGINX')
+    await page.reload()
+    await expect(h1(page)).toHaveText('Choose your tools to see what affects you')
+  })
+}
+
+test('3b-13: own addresses, back button, reload, a story that is gone', async ({ page, context, api }) => {
+  await choose(context, { kubernetes: '1.32' })
+  const kept = story('Kept story', 'high', ['kubernetes'])
+  api.answers.stories = [kept]
+  await page.goto('/')
+  const screens: [() => Promise<void>, string, RegExp][] = [
+    [() => page.getByRole('link', { name: 'Your tools', exact: true }).click(), '#/tools', /^Your tools$/],
+    [() => page.getByRole('link', { name: 'Support dates', exact: true }).click(), '#/support', /^Support dates$/],
+    [async () => {
+      await page.getByRole('link', { name: 'News', exact: true }).click()
+      await affects(page).getByRole('link', { name: /^Details/ }).click()
+    }, `#/story/${kept.id}`, /^Kept story/],
+  ]
+  for (const [open, address, heading] of screens) {
+    await open()
+    await expect(page).toHaveURL(new RegExp(address + '$'))
+    await expect(h1(page)).toHaveText(heading)
+    await expect(h1(page)).toBeFocused()
+    await page.reload()
+    await expect(h1(page)).toHaveText(heading)
+  }
+  await expect(page).toHaveTitle('Kept story - Stack Radar')
+  await page.goBack()
+  await expect(h1(page)).toContainText('Kubernetes')
+  await page.goBack()
+  await expect(h1(page)).toHaveText('Support dates')
+  await page.goBack()
+  await expect(h1(page)).toHaveText('Your tools')
+  await page.goForward()
+  await expect(h1(page)).toHaveText('Support dates')
+
+  await page.goto('/#/story/00000000-0000-4000-8000-ffffffffffff')
+  await expect(h1(page)).toHaveText('This story is no longer available')
+})
+
+test('3b-17: done stories: group, sentence, coming back, deleted marks, reload', async ({ page, context, api }) => {
+  await choose(context, { kubernetes: '' })
+  const exploited = story('Taken over', 'exploited', ['kubernetes'])
+  const unsure = story('Not sure yet', 'unknown', ['kubernetes'])
+  const high = story('Risky one', 'high', ['kubernetes'])
+  api.answers.stories = [exploited, unsure, high]
+  const reload = async () => {
+    await page.reload()
+    await expect(page.locator('.updated')).toContainText('Last update today')
+  }
+  const done = (name: string) => page.getByRole('button', { name: new RegExp(`^Mark as done ?: ${name}$`) })
+  const open = affects(page).locator('#affects h3')
+  const marks = () => page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('stack-radar')!).done))
+  const summary = page.locator('.group summary')
+
+  await page.goto('/')
+  await expect(h1(page)).toContainText('Act today')
+  await done('Taken over').click()
+  await expect(h1(page)).toContainText('Check today: high risk')
+  await expect(summary).toHaveText('Done (1)')
+  await expect(page.locator('.group')).not.toHaveAttribute('open')
+  await expect(page.getByRole('status')).toHaveText('Marked as done')
+  await expect(latest(page).locator('article', { hasText: 'Taken over' })).toContainText('Done')
+  await reload()
+  await expect(summary).toHaveText('Done (1)')
+  await expect(h1(page)).toContainText('Check today: high risk')
+  await summary.click()
+  await page.getByRole('button', { name: /^Mark as not done ?: Taken over$/ }).click()
+  await expect(h1(page)).toContainText('Act today')
+  await expect(done('Taken over')).toBeFocused()
+
+  await done('Taken over').click()
+  await done('Risky one').click()
+  await done('Not sure yet').click()
+  await expect(h1(page)).toHaveText('All stories about your tools are done')
+  await expect(summary).toBeFocused()
+  await expect(summary).toHaveText('Done (3)')
+
+  api.answers.status = status({ sources: [failedFeed, source('Patch Ledger')] })
+  await reload()
+  await expect(h1(page)).toHaveText('All stories found for your tools are done, but not everything was checked')
+  await expect(page.locator('.answer')).toContainText('Harbour Wire took too long to answer')
+  api.answers.status = status()
+
+  // A new article alone changes nothing, and neither does a level that is less urgent.
+  api.answers.stories = [
+    { ...exploited, items: [...exploited.items, item('A second article', { source_name: 'Patch Ledger' })] },
+    unsure,
+    { ...high, urgency: 'lower', cves: [{ ...high.cves[0], ...cve(0, 'lower'), id: high.cves[0].id }] },
+  ]
+  await reload()
+  await expect(summary).toHaveText('Done (3)')
+
+  // More urgent: from unknown to high.
+  api.answers.stories = [exploited, { ...unsure, urgency: 'high' }, high]
+  await reload()
+  await expect(open).toHaveText([/^Not sure yet/])
+  await expect(summary).toHaveText('Done (2)')
+  // It stays back when the level drops again.
+  api.answers.stories = [exploited, unsure, high]
+  await reload()
+  await expect(open).toHaveText([/^Not sure yet/])
+
+  // A CVE that it did not name then.
+  api.answers.stories = [{ ...exploited, cves: [...exploited.cves, cve(777, 'lower')] }, unsure, high]
+  await reload()
+  await expect(open).toHaveText([/^Taken over/, /^Not sure yet/])
+
+  // A mark goes once the story is missing from a good answer, not on an error.
+  expect(await marks()).toEqual([high.id])
+  api.answers.stories = 500
+  await page.reload()
+  await expect(h1(page)).toContainText('Error')
+  expect(await marks()).toEqual([high.id])
+  api.answers.stories = [exploited]
+  await reload()
+  expect(await marks()).toEqual([])
+})
+
+test('3b-17: a done mark shows in a second tab', async ({ page, context, api }) => {
+  await choose(context, { kubernetes: '' })
+  api.answers.stories = [story('One story', 'high', ['kubernetes'])]
+  await page.goto('/')
+  const second = await context.newPage()
+  await second.goto('/')
+  await page.getByRole('button', { name: /^Mark as done/ }).click()
+  await expect(second.locator('.group summary')).toHaveText('Done (1)')
+})

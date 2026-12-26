@@ -1,0 +1,180 @@
+// Made-up answers in the form of docs/api.yaml, and a stand-in for the API in the browser.
+import { readFileSync } from 'node:fs'
+import { test as base, expect, type BrowserContext, type Request } from '@playwright/test'
+import type { Cve, Item, Source, Status, Story, Tool, ToolVersion, Urgency } from '../src/api'
+
+export { expect }
+
+export const ago = (hours: number) => new Date(Date.now() - hours * 36e5).toISOString()
+
+export const item = (headline: string, extra: Partial<Item> = {}): Item => ({
+  source_id: 'harbour-wire',
+  source_name: 'Harbour Wire',
+  headline,
+  url: `https://news.example/${encodeURIComponent(headline.slice(0, 40))}`,
+  snippet: '',
+  published_at: ago(1),
+  first_seen_at: ago(1),
+  ...extra,
+})
+
+export const cve = (n: number, urgency: Cve['urgency'], extra: Partial<Cve> = {}): Cve => {
+  const known = {
+    exploited: { exploited: 'yes', exploited_since: '2026-12-25', severity: 'critical', cvss_score: 9.8, attack_probability: 0.94 },
+    high: { exploited: 'no', exploited_since: null, severity: 'high', cvss_score: 8.8, attack_probability: 0.14 },
+    unknown: { exploited: 'unknown', exploited_since: null, severity: 'unknown', cvss_score: null, attack_probability: null },
+    lower: { exploited: 'no', exploited_since: null, severity: 'medium', cvss_score: 4.3, attack_probability: 0.0996 },
+  }[urgency] as Omit<Cve, 'id' | 'url' | 'urgency'>
+  const id = `CVE-2026-${90000 + n}`
+  return { id, url: `https://nvd.example/${id}`, urgency, ...known, ...extra }
+}
+
+let serial = 0
+export const uuid = () => `00000000-0000-4000-8000-${String(++serial).padStart(12, '0')}`
+
+/** `hours` is the age of the story. */
+export function story(
+  headline: string,
+  urgency: Urgency,
+  tools: string[] = [],
+  extra: Partial<Story> & { hours?: number } = {},
+): Story {
+  const { hours = 1, ...rest } = extra
+  const items = rest.items ?? [item(headline, { published_at: ago(hours), first_seen_at: ago(hours) })]
+  return {
+    id: uuid(),
+    topics: urgency === 'news' ? ['cloud'] : ['security'],
+    latest_at: items[items.length - 1].published_at ?? items[items.length - 1].first_seen_at,
+    urgency,
+    tools,
+    cves: urgency === 'news' ? [] : [cve(serial, urgency)],
+    ...rest,
+    items,
+  }
+}
+
+const version = (v: string, support: ToolVersion['support'], ends: string | null, days: number | null): ToolVersion =>
+  ({ version: v, support, support_ends_on: ends, days_left: days })
+
+const tool = (id: string, name: string, versions?: ToolVersion[]): Tool => ({
+  id,
+  name,
+  has_versions: versions !== undefined,
+  versions: versions ?? [],
+  support_checked_at: versions?.length ? ago(3) : null,
+})
+
+export const TOOLS: Tool[] = [
+  tool('github-actions', 'GitHub Actions'),
+  tool('kubernetes', 'Kubernetes', [
+    version('1.35', 'supported', '2028-02-19', 420),
+    version('1.32', 'ends_soon', '2027-01-18', 23),
+  ]),
+  tool('mongodb', 'MongoDB', []),
+  tool('nginx', 'NGINX', [version('1.30', 'supported', null, null)]),
+  tool('nodejs', 'Node.js', [version('26', 'supported', '2029-04-24', 850), version('20', 'ended', '2026-04-30', -240)]),
+  tool('postgresql', 'PostgreSQL', [version('17', 'supported', '2029-11-10', 1050), version('13', 'ends_soon', '2026-12-26', 0)]),
+  tool('redis', 'Redis', [version('8', 'unknown', null, null)]),
+]
+
+export const source = (name: string, extra: Partial<Source> = {}): Source => ({
+  id: name.toLowerCase().replace(/ /g, '-'),
+  name,
+  kind: 'news',
+  topic: 'security',
+  state: 'ok',
+  failure: null,
+  last_success_at: ago(0.2),
+  last_attempt_at: ago(0.2),
+  ...extra,
+})
+
+export const status = (extra: Partial<Status> = {}): Status => ({
+  last_update_at: ago(0.2),
+  pending_items: 0,
+  oldest_pending_since: null,
+  out_of_date: false,
+  sources: [source('Harbour Wire'), source('Patch Ledger'), source('CISA', { kind: 'facts', topic: null })],
+  ...extra,
+})
+
+export interface Answers {
+  /** A number is an error status. */
+  status: Status | number
+  stories: Story[] | number
+  tools: Tool[] | number
+}
+
+/** The policy of the web server, so that every test runs under it. */
+export const CSP = /Content-Security-Policy "([^"]+)"/.exec(readFileSync(new URL('../nginx.conf', import.meta.url), 'utf8'))![1]
+
+export interface Api {
+  answers: Answers
+  /** Every request of the pages, in order. */
+  requests: Request[]
+  /** Errors of the pages; must be empty at the end. */
+  errors: string[]
+  /** Holds back /api/sources until the returned function is called. */
+  holdSources: () => () => void
+}
+
+async function serve(context: BrowserContext): Promise<Api> {
+  let held: Promise<void> | undefined
+  const api: Api = {
+    answers: { status: status(), stories: [], tools: TOOLS },
+    requests: [],
+    errors: [],
+    holdSources() {
+      let release!: () => void
+      held = new Promise(done => (release = done))
+      return () => {
+        held = undefined
+        release()
+      }
+    },
+  }
+  context.on('request', request => api.requests.push(request))
+  await context.route('**/*', async route => {
+    const { pathname } = new URL(route.request().url())
+    if (pathname.startsWith('/api/')) {
+      if (pathname === '/api/sources') await held
+      const key = ({ '/api/sources': 'status', '/api/stories': 'stories', '/api/tools': 'tools' } as const)[pathname as '/api/sources']
+      const answer = key ? api.answers[key] : 404
+      if (typeof answer === 'number') {
+        await route.fulfill({ status: answer, json: { error: { code: 'unavailable', message: 'Not now.' } } })
+      } else {
+        await route.fulfill({ json: key === 'status' ? answer : { [key]: answer } })
+      }
+    } else if (route.request().resourceType() === 'document' && pathname === '/') {
+      const response = await route.fetch()
+      await route.fulfill({ response, headers: { ...response.headers(), 'content-security-policy': CSP } })
+    } else {
+      await route.continue()
+    }
+  })
+  return api
+}
+
+/** `api` answers for all pages of the test. A test also fails on any error of the page. */
+export const test = base.extend<{ api: Api }>({
+  api: [
+    async ({ context }, use) => {
+      const api = await serve(context)
+      context.on('weberror', error => api.errors.push(String(error.error())))
+      context.on('console', message => {
+        if (/Content Security Policy/i.test(message.text())) api.errors.push(message.text())
+      })
+      await use(api)
+      expect(api.errors).toEqual([])
+    },
+    { auto: true },
+  ],
+})
+
+/** Saves a choice before the first load, as if made earlier. */
+export const choose = (context: BrowserContext, tools: Record<string, string>) =>
+  context.addInitScript(tools => {
+    // A new tab is blank at first and has no storage.
+    if (location.protocol === 'about:') return
+    if (!localStorage.getItem('stack-radar')) localStorage.setItem('stack-radar', JSON.stringify({ tools, done: {} }))
+  }, tools)
