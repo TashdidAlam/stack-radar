@@ -111,17 +111,30 @@ locals {
         Resource  = "*"
         Condition = local.mine
       },
+      # EKS checks that whoever makes a node group could start its machines. So:
       {
-        # EKS checks that whoever makes a node group could start its machines.
+        # only machines of the type in ../main.tf,
+        Effect    = "Allow"
+        Action    = "ec2:RunInstances"
+        Resource  = "${local.ec2}:instance/*"
+        Condition = { StringEquals = { "ec2:InstanceType" = "t3.medium" } }
+      },
+      {
+        # only in the subnets and from the launch template of the demo,
+        Effect    = "Allow"
+        Action    = "ec2:RunInstances"
+        Resource  = ["${local.ec2}:subnet/*", "${local.ec2}:launch-template/*"]
+        Condition = local.mine
+      },
+      {
+        # and what else a start names. The image is one of AWS, disk and interface are
+        # new, and the security group of the cluster is tagged beside the node group.
         Effect = "Allow"
         Action = "ec2:RunInstances"
         Resource = [
           "arn:aws:ec2:${var.region}::image/*",
-          "${local.ec2}:instance/*",
-          "${local.ec2}:launch-template/*",
           "${local.ec2}:network-interface/*",
           "${local.ec2}:security-group/*",
-          "${local.ec2}:subnet/*",
           "${local.ec2}:volume/*",
         ]
       },

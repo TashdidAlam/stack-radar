@@ -39,6 +39,7 @@ k wait job/fetcher-first job/fetcher-by-schedule --for=condition=complete --time
 
 echo "== connections"
 db=$(k get service db -o jsonpath='{.spec.clusterIP}')
+api=$(k get service api -o jsonpath='{.spec.clusterIP}')
 expect() { # open|closed from-deployment host port
   local result
   if [[ $2 == web ]]; then
@@ -56,9 +57,11 @@ except OSError:
   echo "$2 -> $3:$4 is $result, must be $1"
   [[ $result == "$1" ]]
 }
-# The first two show that the address is there, so that "closed" below means a rule.
+# The first three show that the addresses are there and that each way of trying can
+# connect, so that "closed" below means a rule.
 expect open matcher "$internet" 443
 expect open api "$db" 5432
+expect open web "$api" 8000
 expect closed api "$internet" 443
 expect closed web "$internet" 443
 expect closed web "$db" 5432

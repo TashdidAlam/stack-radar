@@ -15,9 +15,10 @@ terraform {
 }
 
 locals {
-  # The names below are written into the rights of the GitHub role in setup/.
-  name = "stack-radar"
-  tags = { project = "stack-radar" }
+  # These are written into the rights of the GitHub role in setup/.
+  name      = "stack-radar"
+  tags      = { project = "stack-radar" }
+  node_type = "t3.medium"
 }
 
 provider "aws" {
@@ -36,11 +37,6 @@ variable "kubernetes_version" {
   type        = string
   default     = "1.37"
   description = "An EKS version in standard support: https://endoflife.date/amazon-eks"
-}
-
-variable "node_type" {
-  type    = string
-  default = "t3.medium"
 }
 
 output "registry" {

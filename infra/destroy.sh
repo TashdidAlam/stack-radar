@@ -12,6 +12,14 @@ step() { printf '\n== %s\n' "$*"; }
 has_cluster() { aws eks describe-cluster --name "$name" >/dev/null 2>&1; }
 vpcs() { aws ec2 describe-vpcs --filters "Name=tag:project,Values=$name" --query 'Vpcs[].VpcId' --output text; }
 balancers() { aws elbv2 describe-load-balancers --query "LoadBalancers[?VpcId=='$1'].LoadBalancerArn" --output text; }
+cluster_status() { aws eks describe-cluster --name "$name" --query cluster.status --output text 2>/dev/null; }
+group_status() { aws eks describe-nodegroup --cluster-name "$name" --nodegroup-name "$1" --query nodegroup.status --output text 2>/dev/null; }
+# Waits while the command prints this status, 20 minutes at most.
+wait_while() {
+  local status=$1 end=$((SECONDS + 1200))
+  shift
+  while [[ $("$@") == "$status" ]] && ((SECONDS < end)); do sleep 15; done
+}
 
 step "load balancers first: left alone, they stay and cost money"
 if has_cluster && aws eks update-kubeconfig --name "$name"; then
@@ -34,8 +42,12 @@ for vpc in $(vpcs); do
   done
 done
 
+# A cancelled or stopped Terraform can leave its lock behind. The two workflows never
+# run at the same time, so the lock is never another run's.
 terraform_destroy() {
-  terraform destroy -auto-approve -input=false -var "region=$AWS_REGION"
+  aws s3 rm "s3://$bucket/demo.tfstate.tflock"
+  timeout --signal=INT --kill-after=60 25m \
+    terraform destroy -auto-approve -input=false -var "region=$AWS_REGION"
 }
 
 # What Terraform does not know, for example after a run that was cancelled while it
@@ -43,15 +55,19 @@ terraform_destroy() {
 sweep() {
   local role policy repository vpc id group
   if has_cluster; then
-    # Neither can be deleted while it is still being made.
-    [[ $(aws eks describe-cluster --name "$name" --query cluster.status --output text) == CREATING ]] &&
-      aws eks wait cluster-active --name "$name"
+    # Neither is deleted while it is still being made. A deletion is only waited for
+    # if it was accepted now or is already under way.
+    wait_while CREATING cluster_status
     for group in $(aws eks list-nodegroups --cluster-name "$name" --query 'nodegroups' --output text); do
-      aws eks delete-nodegroup --cluster-name "$name" --nodegroup-name "$group" >/dev/null
-      aws eks wait nodegroup-deleted --cluster-name "$name" --nodegroup-name "$group"
+      wait_while CREATING group_status "$group"
+      if aws eks delete-nodegroup --cluster-name "$name" --nodegroup-name "$group" >/dev/null ||
+        [[ $(group_status "$group") == DELETING ]]; then
+        wait_while DELETING group_status "$group"
+      fi
     done
-    aws eks delete-cluster --name "$name" >/dev/null
-    aws eks wait cluster-deleted --name "$name"
+    if aws eks delete-cluster --name "$name" >/dev/null || [[ $(cluster_status) == DELETING ]]; then
+      wait_while DELETING cluster_status
+    fi
   fi
   if aws ec2 describe-launch-templates --launch-template-names "$name-node" >/dev/null 2>&1; then
     aws ec2 delete-launch-template --launch-template-name "$name-node" >/dev/null
@@ -74,6 +90,8 @@ sweep() {
       aws ec2 delete-network-interface --network-interface-id "$id"
     done
     for id in $(aws ec2 describe-security-groups --filters "$in_vpc" --query "SecurityGroups[?GroupName!='default'].GroupId" --output text); do
+      # "terraform destroy" takes the tag off first, and the role deletes only tagged ones.
+      aws ec2 create-tags --resources "$id" --tags "Key=project,Value=$name"
       aws ec2 delete-security-group --group-id "$id"
     done
     for id in $(aws ec2 describe-subnets --filters "$in_vpc" --query 'Subnets[].SubnetId' --output text); do
@@ -88,11 +106,12 @@ sweep() {
 }
 
 step "terraform destroy"
-# A cancelled run leaves its lock behind. The two workflows never run at the same time.
-aws s3 rm "s3://$bucket/demo.tfstate.tflock"
-terraform init -input=false -reconfigure \
-  -backend-config="bucket=$bucket" -backend-config="region=$AWS_REGION" || exit 1
-if ! terraform_destroy; then
+initialised=
+timeout 5m terraform init -input=false -reconfigure \
+  -backend-config="bucket=$bucket" -backend-config="region=$AWS_REGION" && initialised=yes
+if [[ -z $initialised ]]; then
+  echo "::error::terraform init failed. Sweeping and listing without it."
+elif ! terraform_destroy; then
   step "destroy failed: sweep, then once more"
   sweep
   terraform_destroy
@@ -100,7 +119,7 @@ fi
 step "sweep what Terraform does not know"
 sweep
 # The sweep may have removed what the state still lists.
-[[ -z $(terraform state list 2>/dev/null) ]] || terraform_destroy
+[[ -z $initialised || -z $(terraform state list 2>/dev/null) ]] || terraform_destroy
 
 # The list of tagged things still names deleted ones for a while, so each is asked for.
 # A thing is gone only if AWS says "not found". Any other answer counts as left.
@@ -139,17 +158,24 @@ left() {
   for arn in $(jq -r '.[]' <<<"$tagged" | grep -Ev "$setup"); do
     exists "$arn" && echo "$arn"
   done
-  # IAM is not in that list, and the Terraform state may know untagged things.
+  # The cluster costs the most, so it is asked for by name too. IAM is not in that list,
+  # and the Terraform state may know untagged things.
+  has_cluster && echo "EKS cluster $name"
   for role in "$name-cluster" "$name-node"; do
     aws iam get-role --role-name "$role" >/dev/null 2>&1 && echo "IAM role $role"
   done
-  terraform state list | sed 's/^/still in the Terraform state: /'
+  [[ -z $initialised ]] || terraform state list | sed 's/^/still in the Terraform state: /'
 }
 
 step "what is left with the tag project = $name"
 for try in $(seq 20); do
   remaining=$(left)
-  [[ -z $remaining ]] && { echo "nothing"; exit 0; }
+  if [[ -z $remaining ]]; then
+    echo "nothing"
+    # Without Terraform nobody has looked at its state, so this run is not green.
+    [[ -n $initialised ]]
+    exit
+  fi
   echo "try $try: still there"
   echo "$remaining"
   sleep 30

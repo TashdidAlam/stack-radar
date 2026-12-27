@@ -46,9 +46,11 @@ resource "aws_eks_addon" "network" {
   })
 }
 
-# Only for the tags on the machines and disks, and to keep pods away from their rights.
+# The type of the nodes, the tags on machines and disks, and pods kept away from the
+# rights of the node.
 resource "aws_launch_template" "node" {
-  name = "${local.name}-node"
+  name          = "${local.name}-node"
+  instance_type = local.node_type
 
   metadata_options {
     http_tokens                 = "required"
@@ -77,7 +79,6 @@ resource "aws_eks_node_group" "this" {
   node_group_name = "nodes"
   node_role_arn   = aws_iam_role.this["node"].arn
   subnet_ids      = aws_subnet.public[*].id
-  instance_types  = [var.node_type]
   ami_type        = "AL2023_x86_64_STANDARD"
 
   scaling_config {

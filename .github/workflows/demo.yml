@@ -213,7 +213,8 @@ jobs:
     if: always() && needs.demo.result != 'skipped'
     runs-on: ubuntu-24.04
     environment: aws
-    timeout-minutes: 90
+    # More than infra/destroy.sh takes when every wait in it runs out.
+    timeout-minutes: 240
     permissions:
       contents: read
       id-token: write
@@ -232,7 +233,7 @@ jobs:
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
-          role-duration-seconds: 7200
+          role-duration-seconds: 14400
           mask-aws-account-id: true
       - name: Destroy and list what is left
         run: infra/destroy.sh
