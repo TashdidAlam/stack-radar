@@ -73,13 +73,13 @@ Login, comments, a search engine, email, a daily digest, export to Obsidian, an 
 
 ## Done means
 
-- [ ] `docker compose up --build` starts the portal on a fresh clone, and real news appears after the first run of `fetcher`
-- [ ] A reader chooses tools and sees what affects them first
-- [ ] On 100 real headlines, labelled by hand, at least 90 get the right tools
-- [ ] 10,000 made-up items with repeats, three copies of `matcher`, one of them killed on the way: every item is there exactly once
-- [ ] Missing urgency data is shown as "unknown", never as harmless
-- [ ] Harmful content in a feed can't run in the browser or stop a service
-- [ ] The same result on EKS, and no AWS resource of the demo is left afterwards
+- [x] `docker compose up --build` starts the portal on a fresh clone, and real news appears after the first run of `fetcher`
+- [x] A reader chooses tools and sees what affects them first
+- [x] On 100 real headlines, labelled by hand, at least 90 get the right tools
+- [x] 10,000 made-up items with repeats, three copies of `matcher`, one of them killed on the way: every item is there exactly once
+- [x] Missing urgency data is shown as "unknown", never as harmless
+- [x] Harmful content in a feed can't run in the browser or stop a service
+- [x] The same result on EKS, and no AWS resource of the demo is left afterwards
 
 ## Steps
 
