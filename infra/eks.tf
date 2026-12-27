@@ -90,6 +90,12 @@ resource "aws_eks_node_group" "this" {
     id      = aws_launch_template.node.id
     version = aws_launch_template.node.latest_version
   }
+  # The account may run 5 vCPUs: two of these nodes, not three. So an update removes
+  # a node before it starts the new one.
+  update_config {
+    max_unavailable = 1
+    update_strategy = "MINIMAL"
+  }
 
   depends_on = [aws_iam_role_policy_attachment.this, aws_eks_addon.network]
 }

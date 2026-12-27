@@ -148,7 +148,8 @@ exists() {
   [[ -n $out && $out != None ]]
 }
 
-# What setup/ made stays: it is not part of the demo.
+# What setup/ made stays: it is not part of the demo. The login of GitHub is shared with
+# other projects, so it is never counted, and nothing here touches it.
 setup="^arn:aws:s3:::$name-tfstate-|:oidc-provider/token\.actions\.githubusercontent\.com$|:role/$name-github$|:policy/$name-github-"
 
 left() {

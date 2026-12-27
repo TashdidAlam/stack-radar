@@ -177,7 +177,7 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 - **5-3** A pull request job installs the chart on a throwaway kind cluster with the local feed server, and is green only if stories arrive in `/api/stories`. It needs no AWS.
 - **5-4** In that cluster, only `fetcher` and `matcher` reach the internet, and only the services that need it reach the database. The job tests one forbidden connection of each kind. All containers run as non-root.
 - **5-5** The demo workflow starts only by hand, behind the environment `aws`. It logs in with OIDC; no AWS key is stored. The hours it stays open, 1 to 8, are an input.
-- **5-6** The destroy part runs also after a failure or a cancel. A second workflow only destroys. Both end red if a resource with the tag `project = stack-radar` is left. (D7)
+- **5-6** The destroy part runs also after a failure or a cancel. A second workflow only destroys. Both end red if a resource with the tag `project = stack-radar` is left, apart from what `infra/setup` made. The shared GitHub login is never touched. (D7)
 - **5-7** Every AWS resource that can have a tag carries `project = stack-radar`. There is no NAT gateway, and there are two small nodes.
 - **5-8** All actions are pinned to a full commit SHA. The report names what could not be tested without AWS, and the cost per hour.
 - **5-9** The first `fetcher` run starts right after `helm install`, without waiting for the schedule. The job of 5-3 sees stories at most 5 minutes after the install.
@@ -187,7 +187,7 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 
 - **6-1** The demo workflow brings the portal up on EKS. Real news appears. The GitHub runner runs the main path of the browser tests of 4-2 through `kubectl port-forward`, and they pass. The runner can't open the public address (5-10); the owner can, in the browser. (D7)
 - **6-2** The test of 4-4 passes on EKS with the same numbers. Its output is in the workflow log. (D4, D7)
-- **6-3** After the destroy part, the list of resources with the tag is empty and the run is green. The owner sees no cluster, load balancer, disk or network of the demo in the AWS console. (D7)
+- **6-3** After the destroy part, the list of resources with the tag is empty, apart from what `infra/setup` made, and the run is green. The shared GitHub login is never touched. The owner sees no cluster, load balancer, disk or network of the demo in the AWS console. (D7)
 - **6-4** The README says what the portal does, how to start it with one command, and how the demo went, with pictures of the running portal. A picture shows no picture from a news site.
 - **6-5** Every line of "Done means" is ticked in the brief by the owner, or the README says what is missing.
 

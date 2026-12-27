@@ -4,7 +4,16 @@
 
 You need the AWS CLI logged in with administrator rights, and Terraform 1.17.
 
-1. In `infra/setup` run `terraform init`, then `terraform apply`. It makes the login of GitHub, the role `stack-radar-github` with its rights ([setup/rights.tf](setup/rights.tf)) and the bucket for Terraform. Keep the file `terraform.tfstate` it writes there. If the account already has a login for GitHub, first run `terraform import aws_iam_openid_connect_provider.github arn:aws:iam::<account>:oidc-provider/token.actions.githubusercontent.com`.
+The AWS account must already have the login of GitHub: the OIDC provider `token.actions.githubusercontent.com` with the audience `sts.amazonaws.com`. It is shared with other projects. `infra/setup` only reads it.
+
+With a profile from `aws login`, name it before you run `terraform`:
+
+```
+export AWS_PROFILE=<name>          # Linux, macOS
+$env:AWS_PROFILE="<name>"          # Windows PowerShell
+```
+
+1. In `infra/setup` run `terraform init`, then `terraform apply`. It makes the role `stack-radar-github` with its rights ([setup/rights.tf](setup/rights.tf)) and the bucket for Terraform. Keep the file `terraform.tfstate` it writes there.
 2. On GitHub, under Settings, Environments, make the environment `aws`. Allow only the branch `main`. Add no required reviewers: the destroy job would wait for them while the cluster costs money.
 3. In that environment add the secret `AWS_ROLE_ARN` with the `role_arn` that step 1 printed.
 
@@ -20,4 +29,4 @@ If GitHub may not log in ("Not authorized to perform sts:AssumeRoleWithWebIdenti
 
 ## Afterwards
 
-When no demo is planned any more: `terraform destroy` in `infra/setup`.
+When no demo is planned any more: `terraform destroy` in `infra/setup`. The shared login of GitHub stays.

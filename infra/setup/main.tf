@@ -1,6 +1,6 @@
 # Run once by the owner from the laptop (see ../README.md), never by a workflow.
-# It makes what the demo workflow needs before it can do anything: the login of
-# GitHub without a key, the role with its rights, and the bucket for Terraform.
+# It makes what the demo workflow needs before it can do anything: the role with its
+# rights, and the bucket for Terraform.
 terraform {
   required_version = "~> 1.17"
   required_providers {
@@ -41,9 +41,10 @@ locals {
   bucket  = "stack-radar-tfstate-${local.account}"
 }
 
-resource "aws_iam_openid_connect_provider" "github" {
-  url            = "https://token.actions.githubusercontent.com"
-  client_id_list = ["sts.amazonaws.com"]
+# The login of GitHub without a key. An account has one, another project owns it and
+# other repositories use it: it is only read here.
+data "aws_iam_openid_connect_provider" "github" {
+  url = "https://token.actions.githubusercontent.com"
 }
 
 resource "aws_iam_role" "github" {
@@ -53,7 +54,7 @@ resource "aws_iam_role" "github" {
     Version = "2012-10-17"
     Statement = [{
       Effect    = "Allow"
-      Principal = { Federated = aws_iam_openid_connect_provider.github.arn }
+      Principal = { Federated = data.aws_iam_openid_connect_provider.github.arn }
       Action    = "sts:AssumeRoleWithWebIdentity"
       Condition = {
         StringEquals = {
