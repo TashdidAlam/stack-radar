@@ -1,0 +1,110 @@
+# Nothing is allowed unless a rule below says so. Only fetcher and matcher reach
+# the internet; only fetcher, matcher and api reach the database.
+{{- $release := .Release.Name }}
+{{- define "pods" -}}
+matchLabels:
+  app.kubernetes.io/instance: {{ index . 0 }}
+matchExpressions:
+  - {key: app.kubernetes.io/component, operator: In, values: [{{ index . 1 }}]}
+{{- end }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ $release }}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: dns
+spec:
+  podSelector: {{- include "pods" (list $release "fetcher, matcher, api, web") | nindent 4 }}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: database-in
+spec:
+  podSelector: {{- include "pods" (list $release "db") | nindent 4 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {{- include "pods" (list $release "fetcher, matcher, api") | nindent 12 }}
+      ports:
+        - {protocol: TCP, port: 5432}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: database-out
+spec:
+  podSelector: {{- include "pods" (list $release "fetcher, matcher, api") | nindent 4 }}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector: {{- include "pods" (list $release "db") | nindent 12 }}
+      ports:
+        - {protocol: TCP, port: 5432}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: internet
+spec:
+  podSelector: {{- include "pods" (list $release "fetcher, matcher") | nindent 4 }}
+  policyTypes: [Egress]
+  egress:
+    # Every public address, so nothing of the cluster or its network.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16]
+      ports:
+        - {protocol: TCP, port: 443}
+        - {protocol: TCP, port: 80}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: web
+spec:
+  podSelector: {{- include "pods" (list $release "web") | nindent 4 }}
+  policyTypes: [Ingress, Egress]
+  # The load balancer lets in only the source ranges of the service.
+  ingress:
+    - ports:
+        - {protocol: TCP, port: 8080}
+  egress:
+    - to:
+        - podSelector: {{- include "pods" (list $release "api") | nindent 12 }}
+      ports:
+        - {protocol: TCP, port: 8000}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: api-in
+spec:
+  podSelector: {{- include "pods" (list $release "api") | nindent 4 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {{- include "pods" (list $release "web") | nindent 12 }}
+      ports:
+        - {protocol: TCP, port: 8000}

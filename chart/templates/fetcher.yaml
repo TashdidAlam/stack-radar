@@ -1,0 +1,53 @@
+{{- define "fetcher.job" -}}
+activeDeadlineSeconds: 900
+backoffLimit: 4
+template:
+  metadata:
+    labels: {{- include "labels" (dict "root" . "component" "fetcher") | nindent 6 }}
+  spec:
+    {{- include "pod" (dict "user" 10001) | nindent 4 }}
+    restartPolicy: Never
+    initContainers:
+      - name: wait-for-db
+        image: {{ .Values.images.db }}
+        {{- include "container" . | nindent 8 }}
+        # -U: the number this container runs as has no name in the image.
+        command: [sh, -c, "until pg_isready -q -h db -U radar; do sleep 1; done"]
+        resources:
+          requests: {cpu: 10m, memory: 16Mi}
+          limits: {memory: 64Mi}
+    containers:
+      - name: fetcher
+        image: {{ .Values.images.services }}
+        {{- include "container" . | nindent 8 }}
+        command: [python, -m, fetcher, --once]
+        env: {{- include "writer.env" . | nindent 10 }}
+        resources:
+          requests: {cpu: 100m, memory: 128Mi}
+          limits: {memory: 512Mi}
+        {{- include "writer.mounts" . | nindent 8 }}
+    {{- include "writer.volumes" . | nindent 4 }}
+{{- end }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: fetcher
+  labels: {{- include "labels" (dict "root" . "component" "fetcher") | nindent 4 }}
+spec:
+  schedule: {{ .Values.fetcher.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec: {{- include "fetcher.job" . | nindent 6 }}
+{{- if .Release.IsInstall }}
+---
+# The first run, without waiting for the schedule. If a scheduled one starts
+# at the same moment, no feed is read twice (rule 26).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: fetcher-first
+  labels: {{- include "labels" (dict "root" . "component" "fetcher") | nindent 4 }}
+spec: {{- include "fetcher.job" . | nindent 2 }}
+{{- end }}

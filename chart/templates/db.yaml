@@ -1,0 +1,57 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: db
+  labels: {{- include "labels" (dict "root" . "component" "db") | nindent 4 }}
+spec:
+  replicas: 1
+  # Never two databases.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: {{- include "labels" (dict "root" . "component" "db") | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "labels" (dict "root" . "component" "db") | nindent 8 }}
+    spec:
+      {{- include "pod" (dict "user" 70) | nindent 6 }}
+      containers:
+        - name: db
+          image: {{ .Values.images.db }}
+          {{- include "container" . | nindent 10 }}
+          env:
+            - {name: POSTGRES_USER, value: radar}
+            - {name: POSTGRES_DB, value: radar}
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: db, key: password}
+            - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
+          ports:
+            - containerPort: 5432
+          readinessProbe:
+            exec:
+              command: [pg_isready, -h, 127.0.0.1, -U, radar]
+            periodSeconds: 3
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 1Gi}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql/data}
+            - {name: run, mountPath: /var/run/postgresql}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        # No disk outlives the pod: the news is read again, and nothing is left to delete.
+        - {name: data, emptyDir: {sizeLimit: 5Gi}}
+        - {name: run, emptyDir: {}}
+        - {name: tmp, emptyDir: {}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: db
+  labels: {{- include "labels" (dict "root" . "component" "db") | nindent 4 }}
+spec:
+  selector: {{- include "labels" (dict "root" . "component" "db") | nindent 4 }}
+  ports:
+    - port: 5432
+      targetPort: 5432
