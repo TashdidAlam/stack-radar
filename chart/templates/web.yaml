@@ -1,0 +1,58 @@
+{{- if and (eq .Values.web.service.type "LoadBalancer") (not .Values.web.service.sourceRanges) }}
+{{- fail "web.service.sourceRanges is empty: the portal would be open to everyone" }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  labels: {{- include "labels" (dict "root" . "component" "web") | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {{- include "labels" (dict "root" . "component" "web") | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "labels" (dict "root" . "component" "web") | nindent 8 }}
+    spec:
+      {{- include "pod" (dict "user" 101) | nindent 6 }}
+      containers:
+        - name: web
+          image: {{ .Values.images.web }}
+          {{- include "container" . | nindent 10 }}
+          env:
+            # nginx looks names up without search domains, so the full name.
+            - name: API_HOST
+              value: api.{{ .Release.Namespace }}.svc.cluster.local
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet: {path: /, port: 8080}
+            periodSeconds: 3
+          resources:
+            requests: {cpu: 20m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          volumeMounts:
+            # nginx writes its configuration from the template here.
+            - {name: conf, mountPath: /etc/nginx/conf.d}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: conf, emptyDir: {}}
+        - {name: tmp, emptyDir: {}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  labels: {{- include "labels" (dict "root" . "component" "web") | nindent 4 }}
+  {{- with .Values.web.service.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.web.service.type }}
+  {{- with .Values.web.service.sourceRanges }}
+  loadBalancerSourceRanges: {{- toYaml . | nindent 4 }}
+  {{- end }}
+  selector: {{- include "labels" (dict "root" . "component" "web") | nindent 4 }}
+  ports:
+    - port: 80
+      targetPort: 8080

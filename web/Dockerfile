@@ -11,6 +11,8 @@ FROM nginxinc/nginx-unprivileged:stable-alpine@sha256:f5116ed4606f3eb015dd4a8e28
 COPY nginx.conf /etc/nginx/templates/default.conf.template
 # The name server of the container, from /etc/resolv.conf.
 ENV NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
+# The API service. Kubernetes needs its full name here.
+ENV API_HOST=api
 COPY --from=build /web/dist /usr/share/nginx/html
 # nginx, not root. As a number, so that Kubernetes can check it.
 USER 101

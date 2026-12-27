@@ -125,6 +125,7 @@ def test_three_copies_and_one_is_killed(sources, conn, put, tmp_path):
                   count(DISTINCT story_id) AS stories
            FROM items"""
     ).fetchone()
+    print(f"in the database: {counts}")
     assert counts == {
         "items": 10_000,
         "keys": 10_000,

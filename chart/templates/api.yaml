@@ -1,0 +1,42 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  labels: {{- include "labels" (dict "root" . "component" "api") | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {{- include "labels" (dict "root" . "component" "api") | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "labels" (dict "root" . "component" "api") | nindent 8 }}
+    spec:
+      {{- include "pod" (dict "user" 10001) | nindent 6 }}
+      containers:
+        - name: api
+          image: {{ .Values.images.services }}
+          {{- include "container" . | nindent 10 }}
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef: {name: db, key: api-url}
+          ports:
+            - containerPort: 8000
+          # Not /health: with the database off the API still says so itself.
+          readinessProbe:
+            tcpSocket: {port: 8000}
+            periodSeconds: 3
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+  labels: {{- include "labels" (dict "root" . "component" "api") | nindent 4 }}
+spec:
+  selector: {{- include "labels" (dict "root" . "component" "api") | nindent 4 }}
+  ports:
+    - port: 8000
+      targetPort: 8000

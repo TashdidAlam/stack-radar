@@ -1,0 +1,62 @@
+# The made-up feeds of web/tests/portal inside the cluster, for portal-check.sh.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: feeds
+spec:
+  selector:
+    matchLabels: {app: feeds}
+  template:
+    metadata:
+      labels: {app: feeds}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: feeds
+          image: ${SERVICES_IMAGE}
+          command: [python, /portal/feeds.py]
+          env:
+            - {name: PYTHONPATH, value: /portal}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          readinessProbe:
+            httpGet: {path: /ready, port: 8000}
+            periodSeconds: 2
+          volumeMounts:
+            - {name: portal, mountPath: /portal, readOnly: true}
+      volumes:
+        - name: portal
+          configMap: {name: feeds}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: feeds
+spec:
+  selector: {app: feeds}
+  ports:
+    - port: 8000
+---
+# The chart lets fetcher and matcher reach public addresses only. This adds the feeds.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: feeds-for-the-test
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: app.kubernetes.io/component, operator: In, values: [fetcher, matcher]}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: {app: feeds}
+      ports:
+        - {protocol: TCP, port: 8000}

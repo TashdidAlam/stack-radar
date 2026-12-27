@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: matcher
+  labels: {{- include "labels" (dict "root" . "component" "matcher") | nindent 4 }}
+spec:
+  replicas: {{ .Values.matcher.replicas }}
+  selector:
+    matchLabels: {{- include "labels" (dict "root" . "component" "matcher") | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "labels" (dict "root" . "component" "matcher") | nindent 8 }}
+      {{- with .Values.sources }}
+      annotations:
+        checksum/sources: {{ sha256sum . }}
+      {{- end }}
+    spec:
+      {{- include "pod" (dict "user" 10001) | nindent 6 }}
+      containers:
+        - name: matcher
+          image: {{ .Values.images.services }}
+          {{- include "container" . | nindent 10 }}
+          command: [python, -m, matcher]
+          env: {{- include "writer.env" . | nindent 12 }}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          {{- include "writer.mounts" . | nindent 10 }}
+      {{- include "writer.volumes" . | nindent 6 }}
+{{- if .Values.sources }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sources
+  labels: {{- include "labels" (dict "root" . "component" "matcher") | nindent 4 }}
+data:
+  sources.yaml: {{ .Values.sources | quote }}
+{{- end }}

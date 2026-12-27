@@ -1,0 +1,238 @@
+# The demo on EKS: create, test, keep open, destroy. Started by hand by the owner.
+# The jobs: everything up to the open portal, the waiting, and the destroying, which
+# has its own job so that it also runs after a failure or a cancel.
+name: Demo on EKS
+
+on:
+  workflow_dispatch:
+    inputs:
+      address:
+        description: Your public IPv4 address. Only it can open the portal.
+        required: true
+        type: string
+      hours:
+        description: Hours the portal stays open
+        required: true
+        default: "1"
+        type: choice
+        options: ["1", "2", "3", "4", "5", "6", "7", "8"]
+
+permissions:
+  contents: read
+
+# One thing at a time in AWS. The destroy workflow is in the same group.
+concurrency:
+  group: aws-demo
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION || 'eu-central-1' }}
+
+jobs:
+  demo:
+    name: Create and test
+    if: github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    environment: aws
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      url: ${{ steps.portal.outputs.url }}
+    steps:
+      # First, and read from the event file, so that the address is in no log.
+      - name: Check and hide the address
+        run: |
+          python3 -I - <<'PY'
+          import ipaddress, json, os, sys
+
+          with open(os.environ["GITHUB_EVENT_PATH"]) as file:
+              value = (json.load(file)["inputs"].get("address") or "").strip()
+          for line in value.splitlines():
+              print(f"::add-mask::{line}")
+          try:
+              network = ipaddress.IPv4Network(value)
+          except ValueError:
+              sys.exit("Give one IPv4 address, as a 'what is my IP' page shows it.")
+          if network.prefixlen != 32 or not network.network_address.is_global:
+              sys.exit("Give one public IPv4 address, not a range and not a private one.")
+          print(f"::add-mask::{network.network_address}", flush=True)
+          with open(os.environ["GITHUB_ENV"], "a") as file:
+              file.write(f"ALLOWED={network}\n")
+          PY
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.3
+          checksum-policy: required
+      - uses: azure/setup-kubectl@bda439f5f36b99b262ebdcd3613869bddb064c8e # v5.2.0
+        with:
+          version: v1.37.4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      # Everything that needs no AWS first: a failure here costs nothing.
+      - name: Build the images
+        run: |
+          docker build -f services/Dockerfile -t radar-services .
+          docker build -t radar-web web
+          docker build -f .github/scripts/loadtest.Dockerfile --build-arg SERVICES_IMAGE=radar-services -t radar-test .
+      - name: Get the browser for the tests
+        working-directory: web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-duration-seconds: 7200
+          mask-aws-account-id: true
+
+      - name: Create the cluster
+        working-directory: infra
+        run: |
+          account=$(aws sts get-caller-identity --query Account --output text)
+          terraform init -input=false \
+            -backend-config="bucket=stack-radar-tfstate-$account" -backend-config="region=$AWS_REGION"
+          # exec: a cancel reaches Terraform itself, which then saves its state.
+          exec terraform apply -auto-approve -input=false -var "region=$AWS_REGION"
+
+      - name: Push the images
+        run: |
+          registry=$(terraform -chdir=infra output -raw registry)
+          aws ecr get-login-password | docker login --username AWS --password-stdin "$registry"
+          push() { docker tag "$1" "$registry/$2" && docker push --quiet "$registry/$2"; }
+          push radar-services "stack-radar/services:$GITHUB_SHA"
+          push radar-web "stack-radar/web:$GITHUB_SHA"
+          push radar-test "stack-radar/services:test-$GITHUB_SHA"
+          {
+            echo "SERVICES_IMAGE=$registry/stack-radar/services:$GITHUB_SHA"
+            echo "WEB_IMAGE=$registry/stack-radar/web:$GITHUB_SHA"
+            echo "TEST_IMAGE=$registry/stack-radar/services:test-$GITHUB_SHA"
+          } >> "$GITHUB_ENV"
+          aws eks update-kubeconfig --name stack-radar
+
+      - name: Check the chart, the network rules and the browser tests on EKS
+        run: |
+          .github/scripts/portal-check.sh
+          kubectl delete namespace radar-test
+
+      - name: 10,000 items, three matchers, one of them killed
+        run: |
+          .github/scripts/loadtest.sh
+          kubectl delete namespace radar-load
+
+      - name: Start the portal with the real news
+        id: portal
+        run: |
+          kubectl create namespace radar
+          helm install radar chart --namespace radar --values .github/scripts/values-eks.yaml \
+            --set images.services="$SERVICES_IMAGE" --set images.web="$WEB_IMAGE" \
+            --set "web.service.sourceRanges={$ALLOWED}"
+          kubectl --namespace radar rollout status deployment/web --timeout=5m
+
+          kubectl --namespace radar port-forward service/web 8081:80 >/dev/null &
+          forward=$!
+          start=$(date +%s)
+          until stories=$(curl -sf http://localhost:8081/api/stories | jq '.stories | length') && ((stories > 0)); do
+            (($(date +%s) - start < 600)) || { echo "no news after 10 minutes"; exit 1; }
+            sleep 10
+          done
+          kubectl --namespace radar wait job/fetcher-first --for=condition=complete --timeout=10m
+          echo "$stories stories. The sources:"
+          curl -sf http://localhost:8081/api/sources | jq -r '.sources[] | "\(.state)\t\(.name)\t\(.failure // "")"'
+          kill "$forward"
+
+          host=
+          for _ in $(seq 60); do
+            host=$(kubectl --namespace radar get service web -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')
+            [[ -n $host ]] && break
+            sleep 5
+          done
+          arn=$(aws elbv2 describe-load-balancers --query "LoadBalancers[?DNSName=='$host'].LoadBalancerArn" --output text)
+          aws elbv2 wait load-balancer-available --load-balancer-arns "$arn"
+          group=$(aws elbv2 describe-target-groups --load-balancer-arn "$arn" --query 'TargetGroups[0].TargetGroupArn' --output text)
+          aws elbv2 wait target-in-service --target-group-arn "$group"
+          for _ in $(seq 60); do getent hosts "$host" >/dev/null && break; sleep 5; done
+          getent hosts "$host" >/dev/null
+          # The runner is not the allowed address, so it must not get in.
+          if curl -s --max-time 10 -o /dev/null "http://$host"; then
+            echo "::error::the portal answers to another address"
+            exit 1
+          fi
+          echo "url=http://$host" >> "$GITHUB_OUTPUT"
+          echo "The portal is at http://$host, for your address only." >> "$GITHUB_STEP_SUMMARY"
+
+  # A job runs 6 hours at most, so more than 5 hours take two.
+  hold:
+    name: Portal is open
+    needs: demo
+    runs-on: ubuntu-24.04
+    timeout-minutes: 320
+    permissions: {}
+    steps:
+      - name: Wait
+        env:
+          HOURS: ${{ inputs.hours }}
+          URL: ${{ needs.demo.outputs.url }}
+        run: |
+          echo "$URL is open for $HOURS hours. Cancel this run to destroy it sooner."
+          sleep $(((HOURS > 5 ? 5 : HOURS) * 3600))
+
+  hold-longer:
+    name: Portal is still open
+    needs: [demo, hold]
+    if: fromJSON(inputs.hours) > 5
+    runs-on: ubuntu-24.04
+    timeout-minutes: 200
+    permissions: {}
+    steps:
+      - name: Wait
+        env:
+          HOURS: ${{ inputs.hours }}
+          URL: ${{ needs.demo.outputs.url }}
+        run: |
+          echo "$URL stays open. Cancel this run to destroy it sooner."
+          sleep $(((HOURS - 5) * 3600))
+
+  destroy:
+    name: Destroy
+    needs: [demo, hold, hold-longer]
+    # Always once something may have been created: also after a failure or a cancel.
+    if: always() && needs.demo.result != 'skipped'
+    runs-on: ubuntu-24.04
+    environment: aws
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+      - uses: azure/setup-kubectl@bda439f5f36b99b262ebdcd3613869bddb064c8e # v5.2.0
+        with:
+          version: v1.37.4
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-duration-seconds: 7200
+          mask-aws-account-id: true
+      - name: Destroy and list what is left
+        run: infra/destroy.sh
