@@ -126,6 +126,9 @@ sweep
 exists() {
   local arn=$1 id=${1##*/} out
   case $arn in
+    # Made by tunnel.sh. It goes with its cluster, which is asked for by name below,
+    # and its ARN holds the owner's user name, so it stays out of the log.
+    *:access-entry/*) return 1 ;;
     *:instance/*) out=$(aws ec2 describe-instances --instance-ids "$id" --query "Reservations[].Instances[?State.Name!='terminated'].InstanceId" --output text 2>&1) ;;
     *:volume/*) out=$(aws ec2 describe-volumes --volume-ids "$id" --query 'Volumes[].VolumeId' --output text 2>&1) ;;
     *:network-interface/*) out=$(aws ec2 describe-network-interfaces --network-interface-ids "$id" --query 'NetworkInterfaces[].NetworkInterfaceId' --output text 2>&1) ;;

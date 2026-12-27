@@ -88,15 +88,9 @@ jobs:
           version: v4.3.3
           checksum-policy: required
       - name: Lint
-        run: |
-          helm lint --strict chart
-          helm lint --strict chart --values .github/scripts/values-eks.yaml \
-            --set "web.service.sourceRanges={192.0.2.1/32}"
-      - name: A load balancer open to everyone is refused
-        run: |
-          ! helm template chart --values .github/scripts/values-eks.yaml
+        run: helm lint --strict chart
       - name: Scripts
-        run: shellcheck infra/destroy.sh .github/scripts/*.sh
+        run: shellcheck infra/*.sh .github/scripts/*.sh
       - name: Trivy
         run: >
           docker run --rm --volume "$GITHUB_WORKSPACE:/repo:ro"

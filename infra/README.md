@@ -2,7 +2,7 @@
 
 ## Once, before the first demo
 
-You need the AWS CLI logged in with administrator rights, and Terraform 1.17.
+You need the AWS CLI logged in with administrator rights, and Terraform 1.17. To open the portal of a demo you also need kubectl.
 
 The AWS account must already have the login of GitHub: the OIDC provider `token.actions.githubusercontent.com` with the audience `sts.amazonaws.com`. It is shared with other projects. `infra/setup` only reads it.
 
@@ -21,7 +21,18 @@ The region is `eu-central-1`. For another one, use `terraform apply -var region=
 
 ## A demo
 
-Under Actions, run **Demo on EKS** with your public IPv4 address and the hours. The summary of the run shows the address of the portal. It costs about 0.25 USD an hour.
+Under Actions, run **Demo on EKS** with the hours. It costs about 0.21 USD an hour.
+
+The portal has no public address. When the job **Create and test** is green, open a tunnel from your laptop, in this repository, in Git Bash on Windows or a shell on Linux:
+
+```
+export AWS_PROFILE=<name>
+bash infra/tunnel.sh
+```
+
+It prints the link, `http://127.0.0.1:8080`. For another port set `WEB_PORT`, for another region `AWS_REGION`. Leave it running, and run it again if the tunnel drops.
+
+The script gives your own AWS login access to the namespace `radar` of the cluster, with the AWS access policy `AmazonEKSEditPolicy`, the smallest one that allows port-forward. In that namespace it also lets you change things and read the secrets. The access goes away with the cluster.
 
 Cancel the run to destroy everything sooner. If something is left anyway, run **Destroy the demo**. Both are red as long as anything with the tag `project = stack-radar` is left, apart from what step 1 made.
 

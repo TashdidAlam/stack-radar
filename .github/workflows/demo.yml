@@ -6,10 +6,6 @@ name: Demo on EKS
 on:
   workflow_dispatch:
     inputs:
-      address:
-        description: Your public IPv4 address. Only it can open the portal.
-        required: true
-        type: string
       hours:
         description: Hours the portal stays open
         required: true
@@ -38,30 +34,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    outputs:
-      url: ${{ steps.portal.outputs.url }}
     steps:
-      # First, and read from the event file, so that the address is in no log.
-      - name: Check and hide the address
-        run: |
-          python3 -I - <<'PY'
-          import ipaddress, json, os, sys
-
-          with open(os.environ["GITHUB_EVENT_PATH"]) as file:
-              value = (json.load(file)["inputs"].get("address") or "").strip()
-          for line in value.splitlines():
-              print(f"::add-mask::{line}")
-          try:
-              network = ipaddress.IPv4Network(value)
-          except ValueError:
-              sys.exit("Give one IPv4 address, as a 'what is my IP' page shows it.")
-          if network.prefixlen != 32 or not network.network_address.is_global:
-              sys.exit("Give one public IPv4 address, not a range and not a private one.")
-          print(f"::add-mask::{network.network_address}", flush=True)
-          with open(os.environ["GITHUB_ENV"], "a") as file:
-              file.write(f"ALLOWED={network}\n")
-          PY
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -134,12 +107,10 @@ jobs:
           kubectl delete namespace radar-load
 
       - name: Start the portal with the real news
-        id: portal
         run: |
           kubectl create namespace radar
-          helm install radar chart --namespace radar --values .github/scripts/values-eks.yaml \
-            --set images.services="$SERVICES_IMAGE" --set images.web="$WEB_IMAGE" \
-            --set "web.service.sourceRanges={$ALLOWED}"
+          helm install radar chart --namespace radar --set matcher.replicas=3 \
+            --set images.services="$SERVICES_IMAGE" --set images.web="$WEB_IMAGE"
           kubectl --namespace radar rollout status deployment/web --timeout=5m
 
           kubectl --namespace radar port-forward service/web 8081:80 >/dev/null &
@@ -153,26 +124,13 @@ jobs:
           echo "$stories stories. The sources:"
           curl -sf http://localhost:8081/api/sources | jq -r '.sources[] | "\(.state)\t\(.name)\t\(.failure // "")"'
           kill "$forward"
-
-          host=
-          for _ in $(seq 60); do
-            host=$(kubectl --namespace radar get service web -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')
-            [[ -n $host ]] && break
-            sleep 5
-          done
-          arn=$(aws elbv2 describe-load-balancers --query "LoadBalancers[?DNSName=='$host'].LoadBalancerArn" --output text)
-          aws elbv2 wait load-balancer-available --load-balancer-arns "$arn"
-          group=$(aws elbv2 describe-target-groups --load-balancer-arn "$arn" --query 'TargetGroups[0].TargetGroupArn' --output text)
-          aws elbv2 wait target-in-service --target-group-arn "$group"
-          for _ in $(seq 60); do getent hosts "$host" >/dev/null && break; sleep 5; done
-          getent hosts "$host" >/dev/null
-          # The runner is not the allowed address, so it must not get in.
-          if curl -s --max-time 10 -o /dev/null "http://$host"; then
-            echo "::error::the portal answers to another address"
-            exit 1
-          fi
-          echo "url=http://$host" >> "$GITHUB_OUTPUT"
-          echo "The portal is at http://$host, for your address only." >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "The portal has no public address. Open it from your laptop, in Git Bash or a Linux shell, in this repository:"
+            echo
+            echo "    AWS_PROFILE=<name> AWS_REGION=$AWS_REGION bash infra/tunnel.sh"
+            echo
+            echo "It prints the link. Cancel this run to destroy the demo."
+          } >> "$GITHUB_STEP_SUMMARY"
 
   # A job runs 6 hours at most, so more than 5 hours take two.
   hold:
@@ -185,9 +143,8 @@ jobs:
       - name: Wait
         env:
           HOURS: ${{ inputs.hours }}
-          URL: ${{ needs.demo.outputs.url }}
         run: |
-          echo "$URL is open for $HOURS hours. Cancel this run to destroy it sooner."
+          echo "The portal is open for $HOURS hours, through bash infra/tunnel.sh. Cancel this run to destroy it sooner."
           sleep $(((HOURS > 5 ? 5 : HOURS) * 3600))
 
   hold-longer:
@@ -201,9 +158,8 @@ jobs:
       - name: Wait
         env:
           HOURS: ${{ inputs.hours }}
-          URL: ${{ needs.demo.outputs.url }}
         run: |
-          echo "$URL stays open. Cancel this run to destroy it sooner."
+          echo "The portal stays open. Cancel this run to destroy it sooner."
           sleep $(((HOURS - 5) * 3600))
 
   destroy:

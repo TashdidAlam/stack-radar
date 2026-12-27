@@ -1,9 +1,0 @@
-# What the demo on EKS changes. The one allowed address comes with --set.
-matcher:
-  replicas: 3
-web:
-  service:
-    type: LoadBalancer
-    annotations:
-      service.beta.kubernetes.io/aws-load-balancer-type: nlb
-      service.beta.kubernetes.io/aws-load-balancer-additional-resource-tags: project=stack-radar
