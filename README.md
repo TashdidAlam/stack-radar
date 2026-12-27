@@ -76,7 +76,7 @@ Two runs on 27 December 2026. The browser tests and the 10,000 items use made-up
 - Creating and testing was green in 18 minutes, 11 of them for the cluster.
 - The 7 browser tests and the 10,000 items (111 s) passed. 442 stories, 24 of 24 sources.
 - `bash infra/tunnel.sh` worked at the first try from Git Bash on Windows. The portal was reachable on 127.0.0.1 only.
-- The owner cancelled the run before its hour was over, to destroy it sooner, so GitHub shows it as cancelled. DESTROY2_RESULT
+- The owner cancelled the run before its hour was over, to destroy it sooner, so GitHub shows it as cancelled. Its job Destroy was green: all 22 Terraform resources were destroyed and nothing with the tag `project = stack-radar` was left. The owner has not reported a check in the AWS console after this run.
 
 ## What it costs
 
@@ -87,9 +87,9 @@ Two runs on 27 December 2026. The browser tests and the 10,000 items use made-up
 
 Not fully proven, of the "Done means" list in [the brief](docs/brief.md):
 
-- **A fresh clone with `docker compose up --build`.** No run is recorded that starts the whole portal this way, without extra files, and shows real news. The runs while building needed an extra certificate file, the browser tests use made-up feeds, and EKS installs with Helm.
+- **A fresh clone with `docker compose up --build`.** While building, a thread ran it with real news ([pull request 4](https://github.com/TashdidAlam/stack-radar/pull/4), [pull request 6](https://github.com/TashdidAlam/stack-radar/pull/6), [review of step 4](docs/reviews/4.md)), but it needed an extra certificate file. No run without extra files is recorded.
 - **The same result on EKS.** Only a part ran there: the main browser tests, the 10,000 items and the real news. The test with 100 headlines, the tests with harmful content and the tests with a source of facts switched off did not run on EKS.
-- **A green run on EKS.** No run was green as a whole: one ended red, one was cancelled.
+- **A green run on EKS.** No run was green as a whole: one ended red, one was cancelled. In both, the job that destroys was green. The owner's check in AWS that nothing is left is reported after the first run only.
 
 What does not work:
 
@@ -102,6 +102,10 @@ What does not work:
 - Every entry of the Kubernetes CVE feed counts as Kubernetes, also one about an add-on.
 - After a start, severity comes in slowly, because NVD is asked about one hole every 6.5 seconds. Until then it reads "unknown".
 - A CVE that a story names only in passing can make an attack story "Lower risk".
+- A post about a new version can lose a warning: if it names an attacked hole from an earlier year only far down, with no warning word, the hole is not taken.
+- If `fetcher` is stopped by force in its first run, feeds can read "not read yet" for up to an hour.
 - There is no limit on tool names or CVE numbers in one item. A hostile headline with hundreds of tool names alarms most readers and can hide the real headline about the same hole.
 - Windows versions show as internal names.
 - The browser tests run in Chromium only. No screen reader was tried.
+
+This list is not complete. More is in [the review of step 4](docs/reviews/4.md).
