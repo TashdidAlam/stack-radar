@@ -81,6 +81,7 @@ resource "aws_eks_node_group" "this" {
   subnet_ids      = aws_subnet.public[*].id
   ami_type        = "AL2023_x86_64_STANDARD"
 
+  # The account may run 5 vCPUs: two of these nodes, never a third.
   scaling_config {
     desired_size = 2
     min_size     = 2
@@ -89,12 +90,6 @@ resource "aws_eks_node_group" "this" {
   launch_template {
     id      = aws_launch_template.node.id
     version = aws_launch_template.node.latest_version
-  }
-  # The account may run 5 vCPUs: two of these nodes, not three. So an update removes
-  # a node before it starts the new one.
-  update_config {
-    max_unavailable = 1
-    update_strategy = "MINIMAL"
   }
 
   depends_on = [aws_iam_role_policy_attachment.this, aws_eks_addon.network]
