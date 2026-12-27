@@ -1,6 +1,3 @@
-{{- if and (eq .Values.web.service.type "LoadBalancer") (not .Values.web.service.sourceRanges) }}
-{{- fail "web.service.sourceRanges is empty: the portal would be open to everyone" }}
-{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -44,14 +41,7 @@ kind: Service
 metadata:
   name: web
   labels: {{- include "labels" (dict "root" . "component" "web") | nindent 4 }}
-  {{- with .Values.web.service.annotations }}
-  annotations: {{- toYaml . | nindent 4 }}
-  {{- end }}
 spec:
-  type: {{ .Values.web.service.type }}
-  {{- with .Values.web.service.sourceRanges }}
-  loadBalancerSourceRanges: {{- toYaml . | nindent 4 }}
-  {{- end }}
   selector: {{- include "labels" (dict "root" . "component" "web") | nindent 4 }}
   ports:
     - port: 80

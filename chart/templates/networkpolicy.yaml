@@ -85,11 +85,7 @@ metadata:
   name: web
 spec:
   podSelector: {{- include "pods" (list $release "web") | nindent 4 }}
-  policyTypes: [Ingress, Egress]
-  # The load balancer lets in only the source ranges of the service.
-  ingress:
-    - ports:
-        - {protocol: TCP, port: 8080}
+  policyTypes: [Egress]
   egress:
     - to:
         - podSelector: {{- include "pods" (list $release "api") | nindent 12 }}

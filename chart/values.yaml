@@ -12,12 +12,5 @@ fetcher:
   # Rule 26: every hour. The first run starts with the install.
   schedule: "0 * * * *"
 
-web:
-  service:
-    # LoadBalancer opens the portal to the addresses in sourceRanges, and needs them.
-    type: ClusterIP
-    sourceRanges: []
-    annotations: {}
-
 # The list of sources as YAML, for a local feed server (--set-file). Empty: the list of the brief.
 sources: ""

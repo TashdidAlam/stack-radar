@@ -36,11 +36,7 @@ resource "aws_subnet" "public" {
   cidr_block              = cidrsubnet(aws_vpc.this.cidr_block, 4, count.index)
   availability_zone       = data.aws_availability_zones.available.names[count.index]
   map_public_ip_on_launch = true
-  tags = {
-    Name = "${local.name}-${count.index}"
-    # Where Kubernetes puts a public load balancer.
-    "kubernetes.io/role/elb" = "1"
-  }
+  tags                    = { Name = "${local.name}-${count.index}" }
 }
 
 resource "aws_internet_gateway" "this" {

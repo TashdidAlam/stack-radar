@@ -181,13 +181,13 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 - **5-7** Every AWS resource that can have a tag carries `project = stack-radar`. There is no NAT gateway, and there are two small nodes.
 - **5-8** All actions are pinned to a full commit SHA. The report names what could not be tested without AWS, and the cost per hour.
 - **5-9** The first `fetcher` run starts right after `helm install`, without waiting for the schedule. The job of 5-3 sees stories at most 5 minutes after the install.
-- **5-10** The demo workflow asks for the network address that may open the portal. It refuses an empty value and anything wider than one address, and hides the value in the log. The load balancer lets in only this address.
+- **5-10** The portal on EKS has no public address and there is no load balancer. A script on the owner's laptop gives the owner's own AWS login access to the namespace `radar` only, and opens a tunnel to the portal on localhost. It never prints the account number or an ARN.
 
 ### Step 6: Demo day
 
-- **6-1** The demo workflow brings the portal up on EKS. Real news appears. The GitHub runner runs the main path of the browser tests of 4-2 through `kubectl port-forward`, and they pass. The runner can't open the public address (5-10); the owner can, in the browser. (D7)
+- **6-1** The demo workflow brings the portal up on EKS. Real news appears. The GitHub runner runs the main path of the browser tests of 4-2 through `kubectl port-forward`, and they pass. The owner opens the portal in the browser through the tunnel of 5-10. (D7)
 - **6-2** The test of 4-4 passes on EKS with the same numbers. Its output is in the workflow log. (D4, D7)
-- **6-3** After the destroy part, the list of resources with the tag is empty, apart from what `infra/setup` made, and the run is green. The shared GitHub login is never touched. The owner sees no cluster, load balancer, disk or network of the demo in the AWS console. (D7)
+- **6-3** After the destroy part, the list of resources with the tag is empty, apart from what `infra/setup` made, and the run is green. The shared GitHub login is never touched. The owner sees no cluster, disk or network of the demo in the AWS console, and the access of 5-10 is gone with the cluster. (D7)
 - **6-4** The README says what the portal does, how to start it with one command, and how the demo went, with pictures of the running portal. A picture shows no picture from a news site.
 - **6-5** Every line of "Done means" is ticked in the brief by the owner, or the README says what is missing.
 
@@ -196,7 +196,7 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 Until there is an answer, the default holds.
 
 1. **Versions and security holes.** Should a story be hidden if the reader's version is not affected? Default: no. The story shows for every version, because the data is often late or incomplete, and a wrong "not affected" is worse than one card too many.
-2. **Who can open the demo on EKS?** There is no login. Default: only the network address the owner enters at the start, not the whole internet.
+2. **Who can open the demo on EKS?** Answered: only someone with access to the owner's AWS account, through a tunnel (5-10). There is no public address, as the account can't create load balancers.
 3. **Ars Technica.** Its feed also has science, games and film. Default: all of it appears under "cloud", as the brief says.
 4. **The tools in rule 12.** Answered: Azure Kubernetes Service, Argo CD and Databricks were added.
 5. **Same CVE or same set of CVEs?** Answered: exactly the same set, as in rule 13, so a roundup of many holes doesn't pull separate stories into one card. `.claude/agents/backend.md` says the same.
