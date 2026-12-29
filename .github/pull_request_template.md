@@ -6,11 +6,10 @@
 | File | Why it is needed | What breaks without it |
 |---|---|---|
 
-## Review
+## Checked
 
-- Reviewer:  after  rounds, details in `docs/reviews/`
-- PM check:
+- Tests:
+- Run in Docker:
 - Not tested:
 
 ## Questions for the owner
-

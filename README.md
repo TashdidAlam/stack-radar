@@ -1,6 +1,6 @@
 # stack-radar
 
-A news portal for security, AI and cloud news. You tell it which tools you use, and it answers one question first: does any of today's news affect me? It uses no AI model and no paid service. A team of AI agents built it.
+A news portal for security, AI and cloud news. You tell it which tools you use, and it answers one question first: does any of today's news affect me? It uses no AI model and no paid service. A team of AI agents built version 1. Version 2.0 is planned in [docs/brief.md](docs/brief.md).
 
 ## What it does
 
@@ -44,6 +44,8 @@ $env:WEB_PORT=9080; docker compose up --build      # Windows PowerShell
 
 Or put the line `WEB_PORT=9080` in a file named `.env` next to `docker-compose.yml`. Git ignores this file.
 
+The containers don't renew themselves. After an update, run `git pull` and then `docker compose up --build -d`. The database keeps its data.
+
 ## How it is built
 
 | Part | Job |
@@ -56,9 +58,9 @@ Or put the line `WEB_PORT=9080` in a file named `.env` next to `docker-compose.y
 
 The services are Python. The known tools and the words that don't count are in [tools.yaml](tools.yaml). Of an article the portal keeps the headline, the link, the date, the source and at most 200 characters, never a picture.
 
-On AWS it is one Helm chart and Terraform: two small nodes, no NAT gateway, and only `fetcher` and `matcher` reach the internet. Every pull request runs the tests, a secret scan, a chart check, a Terraform check and an install on a throwaway cluster.
+On AWS it is one Helm chart and Terraform: two small nodes, no NAT gateway, and only `fetcher` and `matcher` reach the internet. Every pull request runs the tests, a secret scan, a chart check, a Terraform check, a scan of the two images and an install on a throwaway cluster.
 
-To run a demo on AWS, see [infra/README.md](infra/README.md). The plan is in [docs/brief.md](docs/brief.md), the team in [.claude/agents](.claude/agents), and the way they work together in [CLAUDE.md](CLAUDE.md).
+To run a demo on AWS, see [infra/README.md](infra/README.md). The team of version 1 is in [.claude/agents](.claude/agents). How a step works today is in [CLAUDE.md](CLAUDE.md).
 
 ## How the demo on EKS went
 
@@ -85,7 +87,7 @@ Two runs on 27 December 2026. The browser tests and the 10,000 items use made-up
 
 ## What is missing or does not work
 
-Not fully proven, of the "Done means" list in [the brief](docs/brief.md):
+Not fully proven, of the "Done means" list of version 1:
 
 - **The same result on EKS.** Only a part ran there: the main browser tests, the 10,000 items and the real news. The test with 100 headlines, the tests with harmful content and the tests with a source of facts switched off did not run on EKS.
 - **A green run on EKS.** No run was green as a whole: one ended red, one was cancelled. In both, the job that destroys was green. After both, the owner's own check in AWS found nothing of the demo left.
