@@ -43,6 +43,10 @@ Most of the time in Docker on the owner's laptop. The Helm chart keeps working a
 
 ## Look
 
+The owner chose the design on 30 December 2026: `docs/design/today.html`. It opens from disk and shows Today with a sample tool list. Step 2 builds the app from it.
+
+- **Layout of Today:** the list on the left, sorted by when (now, this week, later), and a large round radar on the right. The story panel opens over the radar, so the list stays in place. On the phone the radar comes first.
+- **Buttons of a story:** Done takes it off the list, Save keeps it, Later hides it until tomorrow. Copy ticket text copies the facts and links as plain text. The app isn't connected to a ticket system.
 - **One thing to remember:** a radar on Today. It has four sectors (security holes, new versions, end of support, outages) and three rings (now, this week, later). Each dot is one thing to do. The list beside it says the same in words, so nobody has to read the radar.
 - **Everything else is calm:** rows instead of boxes, one typeface (Schibsted Grotesk, open licence), grey surfaces, red and orange only for urgency.
 - **Light and dark** with a switch, and two row heights. Not a black page with one acid-green accent.
@@ -247,7 +251,7 @@ Each step is one session, one branch and one pull request. The app works after e
 | Step | Work | What you have at the end |
 |---|---|---|
 | 0 | Small security fixes for version 1, this brief and `CLAUDE.md` | Version 1 is up to date, and the rules for 2.0 are written down |
-| 1 | Two design skills (`frontend-design` by Anthropic, `web-design-guidelines` by Vercel, copied from their own repos only). Three clickable designs of Today with real headlines | You pick one, or mix them |
+| 1 | Two design skills (`frontend-design` by Anthropic, `web-design-guidelines` by Vercel, copied from their own repos only). Three clickable designs of Today with real headlines | The design is chosen: `docs/design/today.html` |
 | 2 | The new look with the data of version 1: Today, rows, story panel, light and dark, phone. Refresh button, a page that updates by itself, fresh news after sleep mode | The new app on your laptop |
 | 3 | My stack: about 90 tools in groups with logos, ready-made sets, a link that carries your choice | Your tools chosen in a minute |
 | 4 | The new websites, the rules against noise, the Community page. Attack test with hostile posts | Hacker News and more news with less rubbish |
@@ -258,6 +262,5 @@ Each step is one session, one branch and one pull request. The app works after e
 
 ## Open questions
 
-1. Which of the three designs? (step 1)
-2. Which ready-made set of tools should be the default: AWS and Kubernetes, or Azure and Databricks? (step 3)
-3. Should there be a public link? (step 7)
+1. Which ready-made set of tools should be the default: AWS and Kubernetes, or Azure and Databricks? (step 3)
+2. Should there be a public link? (step 7)
