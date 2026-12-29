@@ -21,3 +21,14 @@ def test_only_the_web_port_is_open_and_nothing_runs_as_root():
         final = max(i for i, line in enumerate(lines) if line.startswith("FROM "))
         users = [line.split()[1] for line in lines[final:] if line.startswith("USER ")]
         assert users and users[-1].split(":")[0] not in ("0", "root")
+
+
+def test_every_container_is_held_down_like_in_the_chart():
+    services = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]
+    for service in services.values():
+        assert service["read_only"] is True
+        assert service["cap_drop"] == ["ALL"]
+        assert service["security_opt"] == ["no-new-privileges:true"]
+        assert service["memswap_limit"] == service["mem_limit"]
+        assert service["logging"]["options"] == {"max-size": "10m", "max-file": "3"}
+    assert "@sha256:" in services["db"]["image"]
