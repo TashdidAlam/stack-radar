@@ -43,6 +43,11 @@ services:
 
   web:
     ports: !reset []
+    networks:
+      default:
+        # Browsers force HTTPS on the host name "web" (.web is on their preload
+        # list), so the tests reach the portal under this name.
+        aliases: [radar-web]
 
   e2e:
     build:
@@ -55,7 +60,7 @@ services:
     command: [npx, playwright, test, -c, tests/portal/playwright.config.ts]
     init: true
     environment:
-      BASE_URL: http://web:8080
+      BASE_URL: http://radar-web:8080
       OFF: ${OFF:-}
     volumes:
       - ./web/tests:/e2e/tests:ro
