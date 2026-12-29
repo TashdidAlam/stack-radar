@@ -37,7 +37,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: 0.11.32
+          version: 0.14.0
           python-version: "3.13"
           enable-cache: false
       - name: Lint, format and tests
@@ -58,7 +58,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 24
       - name: Types, build and tests
         working-directory: web
         run: |
@@ -136,7 +136,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 24
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
           version: v4.3.3
@@ -153,6 +153,19 @@ jobs:
           docker build -t "$WEB_IMAGE" web
           docker build -f .github/scripts/loadtest.Dockerfile --build-arg SERVICES_IMAGE="$SERVICES_IMAGE" -t "$TEST_IMAGE" .
           kind load docker-image --name radar "$SERVICES_IMAGE" "$WEB_IMAGE" "$TEST_IMAGE"
+      # The two finished images, saved as files, so the scanner gets no access to Docker.
+      # Red on a high or critical hole that has a fix, and on a system without fixes.
+      - name: Scan the images
+        run: |
+          mkdir "$RUNNER_TEMP/scan"
+          for image in "$SERVICES_IMAGE" "$WEB_IMAGE"; do
+            echo "== $image"
+            docker save --output "$RUNNER_TEMP/scan/image.tar" "$image"
+            docker run --rm --volume "$RUNNER_TEMP/scan:/scan" \
+              aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+              image --input /scan/image.tar --cache-dir /scan/cache --no-progress \
+              --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --exit-on-eol 1
+          done
       - name: Get the browser for the tests
         working-directory: web
         run: |

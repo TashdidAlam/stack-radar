@@ -1,12 +1,28 @@
 # docker compose up --build. The passwords are dummy values for local containers.
 # The portal is at http://localhost:8080, or at the port in WEB_PORT. No other port is open on the laptop.
 
+# The protection the Helm chart has: read-only files and no extra rights. Each service
+# also has a memory limit (the same for swap, so it is the real limit), and its logs
+# stop growing at three files of 10 MB.
+x-safe: &safe
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
 x-service: &service
+  <<: *safe
   build:
     context: .
     dockerfile: services/Dockerfile
   init: true
   restart: unless-stopped
+  mem_limit: 512m
+  memswap_limit: 512m
   depends_on:
     db:
       condition: service_healthy
@@ -17,15 +33,21 @@ x-writer: &writer
 
 services:
   db:
-    image: postgres:17-alpine
+    <<: *safe
+    # The same image as in chart/values.yaml. Dependabot changes this line only.
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     user: postgres
     restart: unless-stopped
+    mem_limit: 1g
+    memswap_limit: 1g
     environment:
       POSTGRES_USER: radar
       POSTGRES_PASSWORD: local-dummy
       POSTGRES_DB: radar
     volumes:
       - db-data:/var/lib/postgresql/data
+    # Besides its data, PostgreSQL writes a socket and temporary files. 70 is its user.
+    tmpfs: ["/var/run/postgresql:uid=70,gid=70", /tmp]
     healthcheck:
       test: [CMD, pg_isready, -h, 127.0.0.1, -U, radar]
       interval: 2s
@@ -48,11 +70,16 @@ services:
       DATABASE_URL: postgresql://radar_api:local-dummy-api@db:5432/radar
 
   web:
+    <<: *safe
     build: web
     init: true
     restart: unless-stopped
+    mem_limit: 128m
+    memswap_limit: 128m
     depends_on: [api]
     ports: ["127.0.0.1:${WEB_PORT:-8080}:8080"]
+    # nginx writes its configuration from the template here, and its temporary files.
+    tmpfs: ["/etc/nginx/conf.d:uid=101,gid=101", /tmp]
 
 volumes:
   db-data:

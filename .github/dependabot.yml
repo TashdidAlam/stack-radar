@@ -1,0 +1,72 @@
+# Pull requests for new versions, 7 days after they came out, one group for each kind.
+# Only the owner merges them.
+# Not seen by Dependabot: the tool versions inside the workflows (Trivy, Gitleaks, Helm,
+# kind, kubectl, uv, Terraform), the pip install in services/Dockerfile and the database
+# image in chart/values.yaml.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /web
+    schedule: {interval: weekly}
+    cooldown: {default-days: 7}
+    groups:
+      # Its tests run in an image with the same version, named in web/tests/portal/compose.yml.
+      # The pull request fails until that line has the new version too.
+      playwright:
+        patterns: ["@playwright/test"]
+      web-packages:
+        patterns: ["*"]
+    ignore:
+      # The types follow the Node.js version that builds the app.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: uv
+    directory: /services
+    schedule: {interval: weekly}
+    cooldown: {default-days: 7}
+    groups:
+      python-packages:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directories: [/web, /services]
+    schedule: {interval: weekly}
+    cooldown: {default-days: 7}
+    groups:
+      base-images:
+        patterns: ["*"]
+    ignore:
+      # A new Python or Node.js version is a decision, not an update.
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+      # nginx with an odd second number is its mainline, not the stable line.
+      - dependency-name: nginx/nginx-unprivileged
+        versions: [">= 1.31, < 1.32", ">= 1.33, < 1.34"]
+
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule: {interval: weekly}
+    cooldown: {default-days: 7}
+    ignore:
+      # A new major version of PostgreSQL can't read the old database.
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: weekly}
+    cooldown: {default-days: 7}
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: terraform
+    directories: [/infra, /infra/setup]
+    schedule: {interval: weekly}
+    cooldown: {default-days: 7}
+    groups:
+      terraform:
+        patterns: ["*"]
