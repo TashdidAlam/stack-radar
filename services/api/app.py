@@ -9,7 +9,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
-from common import db, tools, urgency
+from common import db, links, noise, tools, urgency
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("api")
@@ -43,6 +43,7 @@ def http_error(request: Request, exc: HTTPException):
 
 @app.exception_handler(psycopg.OperationalError)
 @app.exception_handler(psycopg.errors.UndefinedTable)  # nobody has created the tables yet
+@app.exception_handler(psycopg.errors.UndefinedColumn)  # or an update is not through yet
 def database_off(request: Request, exc: Exception):
     log.warning("database: %s", exc)
     return error(503, "unavailable")
@@ -73,7 +74,7 @@ def health():
 # --- stories ---------------------------------------------------------------
 
 ITEMS = """SELECT story_id, source_id, topic, headline, url, snippet, published_at,
-                  first_seen_at, item_time, tools, cves
+                  first_seen_at, item_time, tools, cves, shown_cves, words, numbers
            FROM items WHERE story_id IN ({})
            ORDER BY item_time, id"""
 RECENT = """SELECT story_id FROM items
@@ -115,6 +116,21 @@ def cve_objects(conn, cves: list[str]) -> dict[str, dict]:
     return result
 
 
+POSTS = """SELECT source_id, post_id, headline, url, talk_url, points, comments, posted_at
+           FROM discussions WHERE posted_at >= now() - interval '14 days'
+           ORDER BY points DESC, source_id, post_id"""
+
+
+def discussion(post: dict, names: dict) -> dict:
+    return {
+        "source_id": post["source_id"],
+        "source_name": names.get(post["source_id"], post["source_id"]),
+        "url": post["talk_url"],
+        "points": post["points"],
+        "comments": post["comments"],
+    }
+
+
 def stories(query: str, parameters: list) -> list[dict]:
     with connect() as conn:
         # One state of the data for all the questions below.
@@ -123,6 +139,13 @@ def stories(query: str, parameters: list) -> list[dict]:
             rows = conn.execute(ITEMS.format(query), parameters).fetchall()
             facts = cve_objects(conn, sorted({cve for row in rows for cve in row["cves"]}))
             names = {row["id"]: row["name"] for row in conn.execute("SELECT id, name FROM sources")}
+            posts = conn.execute(POSTS).fetchall()
+    # A post only hangs under a story. It changes none of its values (rules against noise, 4).
+    talks: dict = {}
+    linked = links.link(posts, rows)
+    for post in posts:
+        if story_id := linked.get((post["source_id"], post["post_id"])):
+            talks.setdefault(story_id, []).append(discussion(post, names))
     grouped: dict = {}
     for row in rows:
         grouped.setdefault(row["story_id"], []).append(row)
@@ -146,6 +169,7 @@ def stories(query: str, parameters: list) -> list[dict]:
             "urgency": urgency.of_story([c["urgency"] for c in cves], topics),
             "tools": sorted({tool for item in items for tool in item["tools"]}),
             "cves": cves,
+            "discussions": talks.get(story_id, []),
             "items": [
                 {
                     "source_id": item["source_id"],
@@ -155,6 +179,9 @@ def stories(query: str, parameters: list) -> list[dict]:
                     "snippet": item["snippet"],
                     "published_at": stamp(item["published_at"]),
                     "first_seen_at": stamp(item["first_seen_at"]),
+                    "advert": noise.is_advert(
+                        item["headline"], item["url"], item["snippet"], bool(item["shown_cves"])
+                    ),
                 }
                 for item in items
             ],
@@ -182,6 +209,52 @@ def get_story(story_id: str):
     return JSONResponse(found[0]) if found else error(404, "not_found")
 
 
+# --- community -------------------------------------------------------------
+
+
+@app.get("/api/community")
+def list_community():
+    with connect() as conn:
+        conn.isolation_level = psycopg.IsolationLevel.REPEATABLE_READ
+        with conn.transaction():
+            posts = conn.execute(POSTS).fetchall()
+            rows = conn.execute(
+                """SELECT story_id, url, words, numbers, item_time FROM items
+                   WHERE story_id IS NOT NULL AND item_time >= now() - interval '14 days'
+                   ORDER BY item_time, id"""
+            ).fetchall()
+            names = {row["id"]: row["name"] for row in conn.execute("SELECT id, name FROM sources")}
+    linked = links.link(posts, rows)
+    # One article is one row, however many sites discuss it.
+    grouped: dict = {}
+    for post in posts:
+        key = links.address(post["url"]) if post["url"] else post["talk_url"]
+        grouped.setdefault(key, []).append(post)
+    result = []
+    for group in grouped.values():
+        first = group[0]  # the one with the most points
+        story = next((s for p in group if (s := linked.get((p["source_id"], p["post_id"])))), None)
+        named = {t for p in group for t in tools.find(TOOLS, p["headline"], "", False)}
+        result.append(
+            {
+                "id": f"{first['source_id']}:{first['post_id']}",
+                "headline": first["headline"],
+                "url": first["url"] or first["talk_url"],
+                "story_id": str(story) if story else None,
+                "posted_at": stamp(min(p["posted_at"] for p in group)),
+                "points": first["points"],
+                "popular": any(
+                    p["points"] >= noise.POPULAR.get(p["source_id"], 100) for p in group
+                ),
+                "tools": sorted(named),
+                "discussions": [discussion(p, names) for p in group],
+            }
+        )
+    result.sort(key=lambda post: post["id"])
+    result.sort(key=lambda post: post["posted_at"], reverse=True)
+    return {"posts": result}
+
+
 # --- refresh ---------------------------------------------------------------
 
 
@@ -195,7 +268,7 @@ def refresh(request: Request):
     with connect() as conn:
         row = conn.execute(
             """SELECT now() AS at, count(*) FILTER (WHERE not_before <= now()) AS due
-               FROM sources WHERE active AND kind = 'news'"""
+               FROM sources WHERE active AND kind IN ('news', 'community')"""
         ).fetchone()
         # A signal writes nothing, so the read-only user can send it.
         conn.execute("NOTIFY refresh")
@@ -242,7 +315,8 @@ def list_sources():
                    WHERE pending_since IS NOT NULL AND item_time >= now() - interval '14 days'"""
             ).fetchone()
             now = conn.execute("SELECT now() AS now").fetchone()["now"]
-    sources.sort(key=lambda s: (s["kind"] != "news", s["name"].casefold()))
+    kinds = ["news", "community", "facts"]
+    sources.sort(key=lambda s: (kinds.index(s["kind"]), s["name"].casefold()))
     read = [s["last_success_at"] for s in sources if s["kind"] == "news" and s["last_success_at"]]
     last = max(read, default=None)
     oldest = pending["oldest"]

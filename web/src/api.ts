@@ -15,6 +15,27 @@ export interface Item {
   snippet: string
   published_at: string | null
   first_seen_at: string
+  /** An advert, webinar or sponsored post. */
+  advert: boolean
+}
+/** A talk about a story at a community site. It never changes the story. */
+export interface Discussion {
+  source_id: string
+  source_name: string
+  url: string
+  points: number
+  comments: number
+}
+export interface Post {
+  id: string
+  headline: string
+  url: string
+  story_id: string | null
+  posted_at: string
+  points: number
+  popular: boolean
+  tools: string[]
+  discussions: Discussion[]
 }
 export interface Cve {
   id: string
@@ -33,6 +54,7 @@ export interface Story {
   urgency: Urgency
   tools: string[]
   cves: Cve[]
+  discussions: Discussion[]
   items: Item[]
 }
 export interface ToolVersion {
@@ -53,7 +75,7 @@ export interface Tool {
 export interface Source {
   id: string
   name: string
-  kind: 'news' | 'facts'
+  kind: 'news' | 'community' | 'facts'
   topic: Topic | null
   state: 'ok' | 'failed' | 'waiting'
   failure: Failure | null
@@ -72,6 +94,8 @@ export interface Data {
   status: Status | null
   stories: Story[]
   tools: Tool[]
+  /** Null if /api/community did not answer. */
+  posts: Post[] | null
 }
 
 /** Fails on anything but a good answer, so that an error never looks like an empty list. */
@@ -99,12 +123,14 @@ export async function askRefresh(): Promise<{ at: string; due: number }> {
 export async function load(answered: (status: Status) => void): Promise<Data> {
   // /api/stories is asked only after /api/sources has answered or failed (docs/api.yaml).
   const status = await get<Status>('/api/sources', 'sources').catch(() => null)
-  const [{ stories }, { tools }] = await Promise.all([
+  const [{ stories }, { tools }, posts] = await Promise.all([
     get<{ stories: Story[] }>('/api/stories', 'stories'),
     get<{ tools: Tool[] }>('/api/tools', 'tools'),
+    // Posts are not news: without them the rest of the page still works.
+    get<{ posts: Post[] }>('/api/community', 'posts').then(body => body.posts, () => null),
   ]).catch(error => {
     if (status) answered(status)
     throw error
   })
-  return { status, stories, tools }
+  return { status, stories, tools, posts }
 }

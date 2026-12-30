@@ -6,11 +6,19 @@ import type { Story } from '../src/api'
 const LONG = 'An-unbroken-word-that-goes-on-and-on-'.repeat(6)
 
 /** All levels, a done story, a shortened list, long words, support, failed sources. */
+const POSTS = [1, 2].map(n => ({
+  id: `hackernews:${n}`, headline: `Post ${n} ${LONG}`, url: `https://${'long-host-name-'.repeat(5)}.example/${n}`,
+  story_id: null, posted_at: ago(2), points: 100 * n, popular: true, tools: ['kubernetes'],
+  discussions: [{ source_id: 'hackernews', source_name: LONG, url: `https://news.ycombinator.com/item?id=${n}`, points: 100, comments: 3 }],
+}))
+
 function busy(): Story[] {
   return [
     story('Exploited ' + LONG, 'exploited', ['kubernetes'], { items: [item('Exploited ' + LONG, { snippet: LONG, source_name: LONG })] }),
     story('High story', 'high', ['kubernetes'], { cves: [cve(1, 'high'), cve(2, 'lower')] }),
-    story('Unknown story', 'unknown', ['kubernetes']),
+    story('Unknown story', 'unknown', ['kubernetes'], {
+      discussions: [{ source_id: 'hackernews', source_name: LONG, url: 'https://news.ycombinator.com/item?id=1', points: 12345, comments: 999 }],
+    }),
     story('Lower story', 'lower', ['kubernetes']),
     ...Array.from({ length: 60 }, (_, i) => story(`Plain ${i}`, 'news', ['kubernetes'], { hours: 2 + i })),
   ]
@@ -41,7 +49,7 @@ async function each(page: Page, stories: Story[], check: (name: string) => Promi
   await page.goto('/#/news')
   for (const summary of await page.locator('main summary').all()) await summary.click()
   await check('news')
-  for (const address of ['tools', 'support', `story/${stories[1].id}`, 'due/nodejs%3A20', 'story/gone']) {
+  for (const address of ['community', 'tools', 'support', `story/${stories[1].id}`, 'due/nodejs%3A20', 'story/gone']) {
     await page.goto(`/#/${address}`)
     await expect(page.locator('h1')).toBeVisible()
     await check(address)
@@ -82,7 +90,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme })
     await choose(context, { kubernetes: '1.32' })
     const stories = busy()
-    Object.assign(api.answers, { stories, status: STATUS })
+    Object.assign(api.answers, { stories, status: STATUS, posts: POSTS })
     const check = async (name: string) => {
       const found = await lowContrast(page)
       expect(found.seen, name).toBeGreaterThan(5)
@@ -102,7 +110,7 @@ for (const width of [375, 390, 1280]) {
     await page.setViewportSize({ width, height: 800 })
     await choose(context, { kubernetes: '1.32', nodejs: '20', 'github-actions': '', redis: '' })
     const stories = busy()
-    Object.assign(api.answers, { stories, status: STATUS })
+    Object.assign(api.answers, { stories, status: STATUS, posts: POSTS })
     await each(page, stories, async name => {
       const found = await page.evaluate(() => {
         const wide = document.documentElement.clientWidth
@@ -144,6 +152,7 @@ test('2-7: everything can be reached and used with the keyboard, with a visible 
   await choose(context, { kubernetes: '1.32' })
   const stories = busy()
   api.answers.stories = stories
+  api.answers.posts = POSTS
 
   /** Tabs through the page; returns how many elements got the focus. */
   const tabThrough = async (name: string) => {

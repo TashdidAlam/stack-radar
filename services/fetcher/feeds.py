@@ -226,7 +226,7 @@ def drop_background_cves(
         entry.cves = [cve for cve in entry.cves if int(cve.split("-")[1]) >= limit]
 
 
-def parse(body: bytes) -> list[Entry]:
+def parse(body: bytes, prefix: str = "") -> list[Entry]:
     """The usable items of an RSS or Atom feed. Raises Failure."""
     try:
         root = ElementTree.fromstring(body)
@@ -236,6 +236,8 @@ def parse(body: bytes) -> list[Entry]:
         elements = [e for channel in root for e in channel if _name(e) == "item"]
     elif _name(root) == "feed":
         elements = [e for e in root if _name(e) == "entry"]
+    elif _name(root) == "rdf":  # RSS 1.0, the items stand beside the channel
+        elements = [e for e in root if _name(e) == "item"]
     else:
         raise Failure("unreadable", f"not a feed: <{_name(root)[:50]}>")
     if not elements:
@@ -243,5 +245,7 @@ def parse(body: bytes) -> list[Entry]:
     entries = {}
     for element in elements:
         if entry := _entry(element):
+            if prefix:
+                entry.headline = plain(prefix + entry.headline, MAX_HEADLINE)
             entries.setdefault(entry.key, entry)
     return list(entries.values())

@@ -1,7 +1,7 @@
 import { type ReactNode } from 'react'
-import type { Source, Story } from './api'
+import type { Discussion, Source, Story } from './api'
 import type { Shape, Todo } from './todo'
-import { LABELS, level, rowTime, sourceWord } from './words'
+import { LABELS, count, level, rowTime, sourceWord } from './words'
 
 export const go = (path: string) => `#/${path}`
 
@@ -70,13 +70,26 @@ export function TodoRow({ todo, selected, onOpen, onDone }: Pick & { todo: Todo 
   )
 }
 
+/** The talks about a story or an article, each with its points. */
+export const Discussions = ({ of }: { of: Discussion[] }) => (
+  <ul className="talks">
+    {of.map(d => (
+      <li key={d.url}>
+        <Out url={d.url}>
+          {d.source_name}: {count(d.points, 'point')}, {count(d.comments, 'comment')}
+        </Out>
+      </li>
+    ))}
+  </ul>
+)
+
 /** One headline. `todo` is set for a story about the reader's tools. */
 export function NewsRow(props: Pick & { story: Story; why: string; todo?: Todo; read: boolean; fresh?: boolean }) {
   const { story, why, todo, read, fresh, selected, onOpen, onDone } = props
   const first = story.items[0]
   const n = level(story)
   return (
-    <li className={`row ${story.id === selected ? 'on' : ''} ${read ? 'read' : ''} ${fresh ? 'fresh' : ''}`} data-key={story.id}>
+    <li className={`row ${story.id === selected ? 'on' : ''} ${read ? 'read' : ''} ${fresh ? 'fresh' : ''} ${story.discussions.length ? 'talked' : ''}`} data-key={story.id}>
       <button type="button" className="open" aria-current={story.id === selected} onClick={() => onOpen(story.id)}>
         <time dateTime={story.latest_at}>{rowTime(story)}</time>
         <span className="mark">
@@ -98,6 +111,11 @@ export function NewsRow(props: Pick & { story: Story; why: string; todo?: Todo; 
         </span>
       </button>
       {todo && <DoneButton todo={todo} onDone={onDone} />}
+      {story.discussions.length > 0 && (
+        <div className="under">
+          <Discussions of={story.discussions} />
+        </div>
+      )}
     </li>
   )
 }
@@ -123,11 +141,20 @@ export const Legend = () => (
   </details>
 )
 
-export function Sources({ sources }: { sources: Source[] }) {
+interface Muting {
+  muted: string[]
+  onMute: (id: string, name: string) => void
+}
+
+export function Sources({ sources, muted, onMute }: { sources: Source[] } & Muting) {
   const bad = sources.filter(s => s.state !== 'ok').length
+  const off = sources.filter(s => muted.includes(s.id)).length
   return (
     <details className="fold">
-      <summary>Sources{bad ? `, ${bad} not read` : ''}</summary>
+      <summary>Sources ({sources.length}){bad ? `, ${bad} not read` : ''}{off ? `, ${off} muted` : ''}</summary>
+      {sources.some(s => s.kind !== 'facts') && (
+        <p className="soft">A muted website is hidden. A story about one of your tools with a hole that attackers use is shown anyway.</p>
+      )}
       <ul className="sources">
         {sources.map(s => (
           <li key={s.id}>
@@ -135,6 +162,12 @@ export function Sources({ sources }: { sources: Source[] }) {
             <span className="soft">
               {s.state === 'failed' ? <><b>failed:</b> {sourceWord(s)}</> : s.state === 'waiting' ? <b>{sourceWord(s)}</b> : sourceWord(s)}
             </span>
+            {s.kind !== 'facts' && (
+              <button type="button" className="mute" onClick={() => onMute(s.id, s.name)}>
+                {muted.includes(s.id) ? 'Unmute' : 'Mute'}
+                <span className="hidden"> {s.name}</span>
+              </button>
+            )}
           </li>
         ))}
       </ul>

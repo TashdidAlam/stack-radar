@@ -10,6 +10,8 @@ from psycopg.rows import dict_row
 from common.config import FACT_NAMES
 
 SCHEMA = Path(__file__).with_name("schema.sql")
+# Tables that came later, with the table that shows they are there.
+UPGRADES = [("discussions", Path(__file__).with_name("discussions.sql"))]
 MIGRATE_LOCK = 4201
 
 
@@ -29,8 +31,9 @@ def prepare(conn: psycopg.Connection, sources: dict) -> None:
     """Create what is missing. Several services can do this at the same time."""
     with conn.transaction():
         conn.execute("SELECT pg_advisory_xact_lock(%s)", [MIGRATE_LOCK])
-        if conn.execute("SELECT to_regclass('items') AS t").fetchone()["t"] is None:
-            conn.execute(SCHEMA.read_text(encoding="utf-8"))
+        for table, script in [("items", SCHEMA), *UPGRADES]:
+            if conn.execute("SELECT to_regclass(%s) AS t", [table]).fetchone()["t"] is None:
+                conn.execute(script.read_text(encoding="utf-8"))
         _reader(conn, os.environ["API_DB_PASSWORD"])
         _sources(conn, sources)
 
@@ -44,6 +47,7 @@ def _reader(conn: psycopg.Connection, password: str) -> None:
 
 def _sources(conn: psycopg.Connection, sources: dict) -> None:
     rows = [(f["id"], f["name"], "news", f["topic"]) for f in sources["news"]]
+    rows += [(f["id"], f["name"], "community", None) for f in sources.get("community", [])]
     rows += [(key, name, "facts", None) for key, name in FACT_NAMES.items()]
     for row in rows:
         conn.execute(

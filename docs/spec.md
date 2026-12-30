@@ -4,7 +4,7 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 
 ## Words
 
-- **Item**: one entry of one feed. **Story**: one or more items about the same thing, shown as one card.
+- **Item**: one entry of one news feed. **Story**: one or more items about the same thing, shown as one card. **Post**: one entry of Hacker News or Lobsters. It is never an item.
 - **Time of an item**: the date in the feed. If there is none, it can't be read, or it is more than 1 hour in the future, it is the time we first saw the item, and the card says "date unknown, first seen ...".
 - **Time of a story**: the time of its newest item.
 
@@ -24,7 +24,7 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 
 ### When a story affects a tool
 
-7. A story affects a tool if the headline or the kept snippet of one of its items names it. Names and other spellings come from `tools.yaml`. Only whole words count; upper and lower case don't matter, and every kind of dash counts as "-". Every item of the Kubernetes CVE Feed affects Kubernetes too, also when it names only a part of it.
+7. A story affects a tool if the headline or the kept snippet of one of its items names it. Names and other spellings come from `tools.yaml`. Only whole words count; upper and lower case don't matter, and every kind of dash counts as "-". Every item of the Kubernetes CVE Feed affects Kubernetes too, also when it names only a part of it. In the same way an item of the Ubuntu or Debian security notices affects Ubuntu or Debian, and an item of the release notes of Google Cloud or Databricks affects that one.
 8. **A name that is also a normal word** (Go, Rust, React, Helm) is marked in `tools.yaml`. It counts only in three cases: with this exact capital letter and a version number right after it ("Go 1.26"); with this exact capital letter in an item that names a CVE number in its headline or kept snippet; inside a longer spelling from `tools.yaml` ("Go compiler", "Golang"). "React to" and "Go to" are "must not match" phrases (rule 9).
 9. Text covered by one of the tool's "must not match" phrases doesn't count. The same name elsewhere in the text still does.
 10. The longest name wins: "GitHub Actions" is GitHub Actions, not GitHub as well.
@@ -87,6 +87,7 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 
 26. `fetcher` runs once at the start and then every hour. With `docker compose` it keeps running and does this itself: it also runs when the page asks for a refresh (rule 38), about a minute after the computer wakes from sleep, and a minute after a run that failed as a whole. On Kubernetes a schedule starts it, it does one run and ends, and nobody listens for a refresh. Two reads of the same feed are at least 30 minutes apart, also after a restart, a failure or a refresh, or if two runs overlap; a feed that is not due is left out of the run. It sends back `ETag` and `Last-Modified`; "not changed" is a success.
 27. A source has failed if it can't be reached, answers with an error, takes over 30 seconds, sends over 10 MB, redirects more than 3 times or to a private network address, can't be read as what it should be, or is a feed without entries. The reason is logged and shown. Its old stories stay, and all other sources go on.
+27a. News feeds are read in RSS 2.0, Atom and RSS 1.0 form. A feed whose headlines are only dates, the release notes of Google Cloud, gets its name in front of each headline. Items older than 90 days are deleted when their feed, read again, no longer lists them; posts older than 90 days are deleted at every run.
 28. The addresses come from the list in the brief. A deployment can replace them in its configuration, for tests with a local feed server. A request to the portal can't.
 29. An item is **pending** from the moment it is stored or corrected until `matcher` is done with it. Missing facts don't keep it pending. An item that `matcher` can't handle is logged with its source and link, stays pending and doesn't block the others. Once its time is more than 14 days ago it no longer counts as pending, because its story would not be shown anyway. A source is `ok` only once its new items are stored. The news is out of date if no feed was read successfully in the last 3 hours, or if an item has been pending for more than 1 hour.
 
@@ -114,6 +115,18 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 43. A **ready-made set** adds its tools that are not chosen yet, without versions, and keeps the rest of the choice. The sets are AWS and Kubernetes, Azure and Databricks, Linux servers, Web apps, Windows and Microsoft, and AI. None is chosen in advance.
 44. **The link** is the address of the portal, then `#/use/` and the chosen IDs. It holds no versions. What stands behind the `#` is not sent to a server. Opening it changes nothing by itself: the page lists the tools and asks to add them, to replace the choice, or to keep it. Tools that stay keep their version, and unknown IDs are ignored.
 45. Adding a set or a link, replacing and removing all can be undone.
+
+### Community posts and noise
+
+46. `fetcher` asks Hacker News for the stories of the last 24 hours with more than 50 points, and Lobsters for its front page. Of a post it keeps the headline, the article link if it is `http` or `https`, the points, the number of comments and the time. It builds the link to the talk itself, from the post ID. A post with a missing or wrong value is left out; an answer without a usable post is a failed source.
+47. A post belongs to a story if both name the same article address, or else if the headlines are as similar as in rules 14 and 15, with the same numbers and at most 48 hours apart. It hangs under that story as a discussion.
+48. **A post never raises the urgency, never replaces a headline, and adds no tools and no CVE numbers to a story.** Its text never enters the queue of `matcher` or the facts.
+49. The Community page lists posts of the last 14 days, one row per article, newest first. A post shows up from 100 points on Hacker News or 25 on Lobsters, or when it names one of the reader's tools. The page says how many posts are hidden. Every post names the website of its link.
+50. An item is an **advert** if its headline announces a webinar, an event or a shopping offer, or it or its link says it is sponsored. An item that names a CVE is never one. Adverts are hidden.
+51. The reader can **mute** a website. Its items and discussions are hidden, and the choice stays in the browser. A story about one of the reader's tools with a hole that attackers use (rule 21) is shown whole: no advert rule and no mute hides it.
+52. News and Today say how many stories are hidden, and why. A row without one of the reader's tools says what kind of news it is. If a mute hides a story about the reader's tools that would be a thing to do, the sentence at the top of Today says so.
+53. `matcher` asks NVD first for holes never asked about, and among them for those of items that name few holes, so that one notice with thousands of them doesn't hold up the rest.
+54. The panel of a story shows the first 10 security holes, and a button for all of them.
 
 ## Acceptance criteria
 
@@ -216,6 +229,15 @@ Version 2.0 step 2 replaced the screens of version 1. The design is `docs/design
 - **6-3** After the destroy part, the list of resources with the tag is empty, apart from what `infra/setup` made, and the run is green. The shared GitHub login is never touched. The owner sees no cluster, disk or network of the demo in the AWS console, and the access of 5-10 is gone with the cluster. (D7)
 - **6-4** The README says what the portal does, how to start it with one command, and how the demo went, with pictures of the running portal. A picture shows no picture from a news site.
 - **6-5** Every line of "Done means" is ticked in the brief by the owner, or the README says what is missing.
+
+### Step 4 of 2.0: new websites, noise, Community
+
+- **4a-1** 60 news feeds and 2 community sites are read; one that fails doesn't stop the others. (rules 26 to 27a)
+- **4a-2** Rules 46 to 54 hold.
+- **4a-3** Attack test with hostile posts: script, event attributes, `javascript:` and `data:` links, control and invisible characters, huge and missing values, deeply nested JSON and answers over 10 MB run nothing, link nowhere and change no story. (rules 46 and 48)
+- **4a-4** At least 90 of 100 fresh headlines get the right tools (test as in 4-3).
+- **4a-5** Keyboard, names for a screen reader, contrast and 390 px hold as in 2-7, in light and dark, with the Community page.
+- **4a-6** A database of version 1 or step 3 gets the new tables at the start, without losing data.
 
 ## Questions for the owner
 

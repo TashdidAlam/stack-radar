@@ -1,6 +1,7 @@
 // One story or one support date, beside the list. On a phone it comes up from the bottom.
+import { useState } from 'react'
 import type { Cve, Story, Tool } from './api'
-import { Icon, Out, go } from './parts'
+import { Discussions, Icon, Out, go } from './parts'
 import { toolNames, type Shape, type Todo } from './todo'
 import { LABELS, TOPICS, count, date, itemTime, level, list, percent, storyTime } from './words'
 
@@ -48,7 +49,11 @@ interface Props {
   onClose: () => void
 }
 
+/** Some notices name hundreds of holes. */
+const FIRST = 10
+
 export function Panel({ todo, story, tools, chosen, mine, onDone, onClose }: Props) {
+  const [every, setEvery] = useState<string | null>(null)
   const close = <button type="button" className="close" onClick={onClose}>Close</button>
   if (!story && !todo) {
     return (
@@ -102,17 +107,26 @@ export function Panel({ todo, story, tools, chosen, mine, onDone, onClose }: Pro
       {story && story.cves.length > 0 && (
         <>
           <h3>{count(story.cves.length, 'security hole')}</h3>
-          {story.cves.map(c => (
+          {story.cves.slice(0, every === story.id ? undefined : FIRST).map(c => (
             <section className="hole" key={c.id}>
               <h4><Out url={c.url}>{c.id}</Out></h4>
               <p className="lvl"><Icon shape={(['exploited', 'high', 'unknown', 'plan'] as const)[level(c)]} /><span>{LABELS[level(c)]}</span></p>
               <Facts cve={c} />
             </section>
           ))}
+          {story.cves.length > FIRST && every !== story.id && (
+            <button type="button" className="more" onClick={() => setEvery(story.id)}>Show all {story.cves.length} security holes</button>
+          )}
         </>
       )}
       {story && !story.cves.length && n === 2 && (
         <p><b>No security hole named.</b> Without a CVE number, severity, likelihood and attacks are <Unknown />.</p>
+      )}
+      {story && story.discussions.length > 0 && (
+        <>
+          <h3>Discussions</h3>
+          <Discussions of={story.discussions} />
+        </>
       )}
       {story && (
         <>

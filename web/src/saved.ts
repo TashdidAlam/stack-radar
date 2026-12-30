@@ -12,6 +12,8 @@ export interface Saved {
   done: Record<string, Mark>
   /** "tool:version" to the support state when it was marked as done. */
   due: Record<string, string>
+  /** Source IDs of the websites the reader doesn't want to see. */
+  muted: string[]
 }
 
 /** From most to least urgent. */
@@ -29,12 +31,13 @@ function parse(text: string | null): Saved {
   } catch {
     raw = {}
   }
-  const { tools, done, due } = isRecord(raw) ? raw : ({} as Record<string, unknown>)
+  const { tools, done, due, muted } = isRecord(raw) ? raw : ({} as Record<string, unknown>)
   const texts = (x: unknown) =>
     Object.fromEntries(Object.entries(isRecord(x) ? x : {}).filter((e): e is [string, string] => typeof e[1] === 'string'))
   return {
     tools: texts(tools),
     due: texts(due),
+    muted: Array.isArray(muted) ? muted.filter((id): id is string => typeof id === 'string') : [],
     done: Object.fromEntries(
       Object.entries(isRecord(done) ? done : {}).filter((e): e is [string, Mark] => {
         const mark = e[1]
@@ -45,7 +48,7 @@ function parse(text: string | null): Saved {
 }
 
 let refused = false
-let memory: Saved = { tools: {}, done: {}, due: {} }
+let memory: Saved = { tools: {}, done: {}, due: {}, muted: [] }
 try {
   memory = parse(localStorage.getItem(KEY))
   localStorage.setItem(`${KEY}-test`, '')

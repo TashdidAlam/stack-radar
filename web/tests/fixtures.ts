@@ -1,7 +1,7 @@
 // Made-up answers in the form of docs/api.yaml, and a stand-in for the API in the browser.
 import { readFileSync } from 'node:fs'
 import { test as base, expect, type BrowserContext, type Request } from '@playwright/test'
-import type { Cve, Item, Source, Status, Story, Tool, ToolVersion, Urgency } from '../src/api'
+import type { Cve, Item, Post, Source, Status, Story, Tool, ToolVersion, Urgency } from '../src/api'
 
 export { expect }
 
@@ -15,6 +15,7 @@ export const item = (headline: string, extra: Partial<Item> = {}): Item => ({
   snippet: '',
   published_at: ago(1),
   first_seen_at: ago(1),
+  advert: false,
   ...extra,
 })
 
@@ -48,6 +49,7 @@ export function story(
     urgency,
     tools,
     cves: urgency === 'news' ? [] : [cve(serial, urgency)],
+    discussions: [],
     ...rest,
     items,
   }
@@ -106,6 +108,7 @@ export interface Answers {
   stories: Story[] | number
   tools: Tool[] | number
   refresh?: number | { due: number }
+  posts?: Post[] | number
 }
 
 /** The policy of the web server, so that every test of the preview server runs under it. */
@@ -146,8 +149,8 @@ async function serve(context: BrowserContext): Promise<Api> {
         : route.fulfill({ status: 202, json: { at: new Date().toISOString(), ...answer } }))
     } else if (pathname.startsWith('/api/')) {
       if (pathname === '/api/sources') await held
-      const key = ({ '/api/sources': 'status', '/api/stories': 'stories', '/api/tools': 'tools' } as const)[pathname as '/api/sources']
-      const answer = key ? api.answers[key] : 404
+      const key = ({ '/api/sources': 'status', '/api/stories': 'stories', '/api/tools': 'tools', '/api/community': 'posts' } as const)[pathname as '/api/sources' | '/api/stories' | '/api/tools' | '/api/community']
+      const answer = key === 'posts' ? (api.answers.posts ?? []) : key ? api.answers[key] : 404
       if (typeof answer === 'number') {
         await route.fulfill({ status: answer, json: { error: { code: 'unavailable', message: 'Not now.' } } })
       } else {
