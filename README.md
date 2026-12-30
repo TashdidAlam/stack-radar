@@ -8,9 +8,11 @@ A news portal for security, AI and cloud news. You tell it which tools you use, 
 - The Community page shows what people talk about on Hacker News and Lobsters, and each story links to its discussions. A post never changes how urgent a story is.
 - Hides adverts and websites you mute, but never a story about your tools whose hole attackers use.
 - You choose your tools from a list of 95, in groups with logos or with ready-made sets, and a version where it matters. The choice stays in your browser. A link can carry it to another one.
-- The first page, Today, shows what to do now, this week and later, as a list and as a radar. It covers stories about your tools, open problems at your providers, support that ends soon and new patches, and you can mark each as done.
+- The first page, Today, shows what to do now, this week and later, as a list and as a radar. It covers stories about your tools, open problems at your providers, support that ends soon and new patches.
 - The page updates itself, has a Refresh button and catches up after the computer wakes from sleep. It has a light and a dark theme and works on a phone.
-- For a security hole it shows how severe it is, how likely an attack is, and if attackers already use it. What it doesn't know reads "unknown".
+- For a security hole it shows how severe it is, how likely an attack is, if attackers already use it, and which version fixes it, from the CVE record or else from GitHub's advisory, with a link. What it doesn't know reads "unknown".
+- You can mark a thing as done, save a story, put it off until tomorrow, or copy its facts into a ticket. News has a search, `Ctrl+K` finds any story, tool or action, and every tool has its own page.
+- The last 7 days can be copied as Markdown for a notes app. Text from other sites is escaped, so it stays text.
 - One card per story, with links to all sites that wrote about it.
 - The Versions page shows which of your versions soon lose support, their newest patch and the newest version, and what Azure and Databricks switch off.
 - The Status page shows open problems and planned work of AWS, Azure, Google Cloud, GitHub, Cloudflare, Claude, OpenAI, HashiCorp and GitLab, read every hour.
@@ -55,7 +57,7 @@ The containers don't renew themselves. After an update, run `git pull` and then 
 | Part | Job |
 |---|---|
 | `fetcher` | Reads the feeds and status pages every hour and when you press Refresh, and the versions and support dates once a day |
-| `matcher` | Finds tools and CVE numbers, adds the facts from CISA, EPSS and NVD, groups items into stories. Several copies can run |
+| `matcher` | Finds tools and CVE numbers, adds the facts from CISA, EPSS, NVD, the CVE records and GitHub's advisories, groups items into stories. Several copies can run |
 | `api` | Gives stories, tools, versions and incidents to the pages. It only reads, and passes a refresh on to `fetcher` |
 | `web` | The pages, in React and TypeScript |
 | `db` | PostgreSQL, which is also the job queue |

@@ -1,7 +1,7 @@
 // What there is to do: stories about the reader's tools, open problems at their providers,
 // support dates that are due and new patches of their versions.
 import type { Incident, Provider, Story, Tool } from './api'
-import { isDone, type Saved } from './saved'
+import { isDone, isEntryPutOff, isPutOff, type Saved } from './saved'
 import {
   LABELS, current, date, isDue, level, list, mineProviders, newPatches, shortDay, supportDate, supportLabel,
   supportRows, when, type Patch, type SupportRow,
@@ -24,6 +24,8 @@ export interface Todo {
   /** The short word at the end of the row. */
   aside: string
   done: boolean
+  /** Hidden until tomorrow. Never done at the same time. */
+  later: boolean
   /** What a done mark holds. A support date comes back when this changes. */
   stamp: string
   /** Where `o` leads, for what is not a story. */
@@ -54,6 +56,7 @@ export function storyTodo(story: Story, tools: Map<string, Tool>, chosen: Map<st
     why: `You use ${list(names)}${LABELS[n] ? ` · ${LABELS[n]}` : ''}`,
     aside: names[0] ?? '',
     done: isDone(story, saved.done[story.id]),
+    later: isPutOff(story, saved.later[story.id]),
     stamp: story.urgency,
     story,
   }
@@ -74,6 +77,7 @@ function supportTodo(row: SupportRow, saved: Saved): Todo {
     why: `${supportLabel(row)}, ${supportDate(row)}`,
     aside: row.support_ends_on ? shortDay(row.support_ends_on) : row.name,
     done: saved.due[key] === row.support,
+    later: isEntryPutOff(row.support, saved.later[key]),
     stamp: row.support,
     url: 'https://endoflife.date/',
     support: row,
@@ -93,6 +97,7 @@ function patchTodo(patch: Patch, saved: Saved): Todo {
     why: `A new patch came out on ${date(version.latest_date!)}`,
     aside: shortDay(version.latest_date!),
     done: saved.due[key] === 'patch',
+    later: isEntryPutOff('patch', saved.later[key]),
     stamp: 'patch',
     url: version.latest_url ?? 'https://endoflife.date/',
     patch,
@@ -114,6 +119,7 @@ function outageTodo(
     why: `Open problem, you use ${list(own)}`,
     aside: provider.name,
     done: saved.due[key] === 'open',
+    later: isEntryPutOff('open', saved.later[key]),
     stamp: 'open',
     url: incident.url,
     outage: { provider, incident },

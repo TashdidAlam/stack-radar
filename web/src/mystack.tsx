@@ -9,7 +9,7 @@ import { GROUPS, choiceLink } from './stack'
 import { count, list } from './words'
 
 /** The logo, or the initials of a tool that has none. The name stands beside it. */
-function Logo({ tool }: { tool: Tool }) {
+export function Logo({ tool }: { tool: Tool }) {
   const logo = tool.logo ? LOGOS[tool.logo] : undefined
   if (logo && 'path' in logo) {
     return <svg className="logo" viewBox="0 0 24 24" aria-hidden="true"><path d={logo.path} /></svg>
@@ -167,6 +167,9 @@ export function MyStack({ tools, chosen, setSaved, announce, linked, closeLink }
                           <Logo tool={t} />
                           <span translate="no">{t.name}</span>
                         </label>
+                        {version !== undefined && (
+                          <a className="tool-page" href={go(`tool/${t.id}`)}>News and versions<span className="hidden"> of {t.name}</span></a>
+                        )}
                         {version !== undefined && t.has_versions && (
                           !t.versions.length ? (
                             <p className="version">{version && `Version ${version}. `}The versions could not be read yet.</p>

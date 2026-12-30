@@ -69,7 +69,18 @@ async function each(page: Page, stories: Story[], check: (name: string) => Promi
   await page.goto('/#/news')
   for (const summary of await page.locator('main summary').all()) await summary.click()
   await check('news')
-  for (const address of ['community', 'tools', 'status', 'support', `story/${stories[1].id}`, 'due/nodejs%3A20', 'story/gone']) {
+  // Saved, put off, the week and the pages of tools.
+  await page.goto('/')
+  for (const key of ['s', 'z']) {
+    await page.locator('#list .group .open').first().focus()
+    await page.keyboard.press(key)
+  }
+  await page.locator('.later-group summary').click()
+  await check('today with saved and later')
+  await page.goto('/#/news')
+  await page.getByRole('button', { name: /^Saved \(/ }).click()
+  await check('saved')
+  for (const address of ['community', 'tools', 'status', 'support', 'week', 'tool/kubernetes', 'tool/nginx', `story/${stories[1].id}`, 'due/nodejs%3A20', 'story/gone']) {
     await page.goto(`/#/${address}`)
     await expect(page.locator('h1')).toBeVisible()
     await check(address)
@@ -211,7 +222,7 @@ test('2-7: everything can be reached and used with the keyboard, with a visible 
   await page.goto('/')
   await expect(page.locator('#list .open').first()).toBeVisible()
   await tabThrough('today')
-  for (const address of ['news', 'tools', 'status', 'support', `story/${stories[1].id}`]) {
+  for (const address of ['news', 'tools', 'status', 'support', 'week', 'tool/kubernetes', `story/${stories[1].id}`]) {
     await page.goto(`/#/${address}`)
     await expect(page.locator('h1')).toBeVisible()
     await tabThrough(address)

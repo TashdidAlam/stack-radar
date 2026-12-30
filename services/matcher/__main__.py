@@ -39,6 +39,13 @@ def main() -> None:
         args=("facts", lambda conn: facts.update(conn, sources)),
         daemon=True,
     ).start()
+    if "cve" in sources:
+        # Their own thread: thousands of records must not wait for NVD's slow answers.
+        threading.Thread(
+            target=forever,
+            args=("records", lambda conn: facts.update_record(conn, sources["cve"])),
+            daemon=True,
+        ).start()
     rematched = False
 
     def step(conn) -> bool:

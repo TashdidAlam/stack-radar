@@ -254,7 +254,13 @@ test('foreign text is text, other links are not clickable, o does not open them'
     story(nasty, 'high', ['kubernetes'], { items: [item(nasty, { snippet: nasty, source_name: nasty })] }),
     story('Bad links', 'exploited', ['kubernetes'], {
       items: bad.map((url, i) => item('Bad links', { url, source_name: `Bad ${i}` })),
-      cves: [cve(2, 'exploited', { url: 'javascript:window.ran=1' })],
+      cves: [cve(2, 'exploited', {
+        url: 'javascript:window.ran=1',
+        fix: {
+          read: true, rejected: false, source: 'advisory', url: 'javascript:window.ran=1', more: false,
+          products: [{ name: nasty, fixed: ['1.0'], last_affected: [], partial: false }],
+        },
+      })],
     }),
   ]
   const response = await page.goto('/')
@@ -264,7 +270,10 @@ test('foreign text is text, other links are not clickable, o does not open them'
   await expect(page.locator('main script, main img, aside script, aside img, main b b')).toHaveCount(0)
   await row(page, 'Bad links').locator('.open').click()
   await expect(panel(page).getByRole('heading', { level: 2 })).toHaveText('Bad links')
-  await expect(panel(page).getByRole('link')).toHaveCount(0)
+  // Only the links into the app itself are left.
+  await expect(panel(page).locator('a:not([href^="#/"])')).toHaveCount(0)
+  await expect(panel(page).locator('.fixes')).toContainText(nasty)
+  await expect(panel(page).locator('.fixes script, .fixes img')).toHaveCount(0)
   let opened = 0
   context.on('page', () => opened++)
   await row(page, 'Bad links').locator('.open').focus()

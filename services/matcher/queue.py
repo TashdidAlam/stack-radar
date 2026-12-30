@@ -31,6 +31,10 @@ def _match(conn: psycopg.Connection, item: dict, known: list[Tool]) -> bool:
             "INSERT INTO cve_facts (cve) SELECT unnest(%s::text[]) ON CONFLICT DO NOTHING",
             [item["cves"]],
         )
+        conn.execute(
+            "INSERT INTO fixes (cve) SELECT unnest(%s::text[]) ON CONFLICT DO NOTHING",
+            [item["cves"]],
+        )
     return True
 
 

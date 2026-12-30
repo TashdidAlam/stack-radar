@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Stack Radar API
-  version: 2.2.0
+  version: 2.3.0
   description: |
     Reads only, apart from the signal of the refresh button. The rules behind the values are in docs/spec.md.
 
@@ -468,7 +468,7 @@ components:
 
     Cve:
       type: object
-      required: [id, url, urgency, exploited, exploited_since, severity, cvss_score, attack_probability]
+      required: [id, url, urgency, exploited, exploited_since, severity, cvss_score, cvss_from, attack_probability, fix]
       properties:
         id:
           type: string
@@ -498,6 +498,11 @@ components:
           minimum: 0
           maximum: 10
           description: Null exactly when `severity` is "unknown".
+        cvss_from:
+          type: [string, 'null']
+          enum: [nvd, record, null]
+          description: >-
+            Who gave the score: NVD, else the CVE record (rule 18). Null if there is none.
         attack_probability:
           type: [number, 'null']
           minimum: 0
@@ -505,6 +510,61 @@ components:
           description: >-
             Chance of an attack in the next 30 days, says EPSS. 0.12 is 12%.
             Null means unknown.
+        fix:
+          $ref: '#/components/schemas/Fix'
+
+    Fix:
+      type: object
+      description: >-
+        The fixed versions that a CVE record, or else GitHub's advisory, names. Show them
+        with the product and with a link to `url`. A version that is not named is not known.
+      required: [read, rejected, source, url, products, more]
+      properties:
+        read:
+          type: boolean
+          description: False until the CVE record was read, or if it is not published yet.
+        rejected:
+          type: boolean
+          description: The CVE record was rejected.
+        source:
+          type: [string, 'null']
+          enum: [record, advisory, null]
+          description: Where `products` come from. "advisory" only if the record names no fix.
+        url:
+          type: [string, 'null']
+          format: uri
+          description: The record at cve.org, or the advisory at github.com.
+        products:
+          type: array
+          description: The affected products, those with a fixed version first.
+          maxItems: 20
+          items:
+            type: object
+            required: [name, fixed, last_affected, partial]
+            properties:
+              name:
+                type: string
+                maxLength: 100
+              fixed:
+                type: array
+                maxItems: 12
+                description: Versions that have the fix, one for each branch.
+                items:
+                  type: string
+                  maxLength: 41
+              last_affected:
+                type: array
+                maxItems: 12
+                description: Last versions known to have the hole, where no fix is named.
+                items:
+                  type: string
+                  maxLength: 41
+              partial:
+                type: boolean
+                description: For some affected versions of this product no fix is named.
+        more:
+          type: boolean
+          description: Not all products or versions of the record are listed.
 
     ToolId:
       type: string

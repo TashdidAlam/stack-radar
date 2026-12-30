@@ -25,9 +25,11 @@ export const cve = (n: number, urgency: Cve['urgency'], extra: Partial<Cve> = {}
     high: { exploited: 'no', exploited_since: null, severity: 'high', cvss_score: 8.8, attack_probability: 0.14 },
     unknown: { exploited: 'unknown', exploited_since: null, severity: 'unknown', cvss_score: null, attack_probability: null },
     lower: { exploited: 'no', exploited_since: null, severity: 'medium', cvss_score: 4.3, attack_probability: 0.0996 },
-  }[urgency] as Omit<Cve, 'id' | 'url' | 'urgency'>
+  }[urgency] as Omit<Cve, 'id' | 'url' | 'urgency' | 'cvss_from' | 'fix'>
   const id = `CVE-2026-${90000 + n}`
-  return { id, url: `https://nvd.example/${id}`, urgency, ...known, ...extra }
+  const fix = { read: true, rejected: false, source: 'record' as const, url: `https://cve.example/${id}`, products: [], more: false }
+  const cvss_from = known.cvss_score === null ? null : 'nvd'
+  return { id, url: `https://nvd.example/${id}`, urgency, cvss_from, fix, ...known, ...extra }
 }
 
 let serial = 0

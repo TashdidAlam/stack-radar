@@ -165,10 +165,15 @@ BRIEF = {
     "epss": "https://api.first.org/data/v1/epss?cve={cve}",
     "nvd": "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId={cve}",
     "endoflife": "https://endoflife.date/api/v1/products/full",
+    # Fixed versions and severity (step 6). GitHub is only asked where the record names no fix.
+    "cve": "https://cveawg.mitre.org/api/cve/{cve}",
+    "ghsa": "https://api.github.com/advisories?cve_id={cve}",
 }  # fmt: skip
 
 FACT_NAMES = {
     "cisa": "CISA known exploited vulnerabilities",
+    "cve": "cve.org",
+    "ghsa": "GitHub Advisory Database",
     "endoflife": "endoflife.date",
     "epss": "FIRST EPSS",
     "nvd": "NVD",

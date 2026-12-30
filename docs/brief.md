@@ -257,7 +257,7 @@ Each step is one session, one branch and one pull request. The app works after e
 | 3 | My stack: about 90 tools in groups with logos, ready-made sets, a link that carries your choice | Your tools chosen in a minute |
 | 4 | The new websites, the rules against noise, the Community page. Attack test with hostile posts | Hacker News and more news with less rubbish |
 | 5 | Versions and Status | What to upgrade and what is down |
-| 6 | Fixed versions, ticket text, saved, later, search, `Ctrl+K`, keys, week view. Test of the export with hostile headlines | The page says what to do |
+| 6 | Fixed versions, ticket text, saved, later, search, `Ctrl+K`, keys, week view, a page per tool with its news, versions and incidents. Test of the export with hostile headlines | The page says what to do |
 | 7 | Attack test of the whole app. Then the public link on GitHub Pages, can be installed on the phone. Nothing goes public without the owner's OK | A link you can open anywhere |
 | 8 | Check of keyboard, screen reader, contrast and speed. New pictures, README and project pages | Version 2.0 is finished |
 

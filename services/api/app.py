@@ -84,6 +84,24 @@ ONE = """SELECT story_id FROM items
          WHERE story_id = %s AND item_time >= now() - interval '14 days'"""
 
 
+def fixed_versions(cve: str, row: dict) -> dict:
+    """The CVE record, unless only GitHub's advisory names a fixed version (rule 60)."""
+    record, advisory = row.get("record"), row.get("advisory")
+    source, url, answer = None, None, None
+    if record is not None:
+        source, url, answer = "record", f"https://www.cve.org/CVERecord?id={cve}", record
+    if row.get("advisory_url") and not any(p["fixed"] for p in (record or {}).get("products", [])):
+        source, url, answer = "advisory", row["advisory_url"], advisory
+    return {
+        "read": row.get("record_read_at") is not None,
+        "rejected": bool(row.get("rejected")),
+        "source": source,
+        "url": url,
+        "products": answer["products"] if answer else [],
+        "more": answer["more"] if answer else False,
+    }
+
+
 def cve_objects(conn, cves: list[str]) -> dict[str, dict]:
     listed = conn.execute("SELECT cve, added FROM kev WHERE cve = ANY(%s)", [cves]).fetchall()
     listed = {row["cve"]: row["added"] for row in listed}
@@ -98,9 +116,21 @@ def cve_objects(conn, cves: list[str]) -> dict[str, dict]:
             "SELECT cve, score, epss FROM cve_facts WHERE cve = ANY(%s)", [cves]
         )
     }
+    fixes = {
+        row["cve"]: row
+        for row in conn.execute(
+            """SELECT cve, score, record, rejected, advisory, advisory_url, record_read_at
+               FROM fixes WHERE cve = ANY(%s)""",
+            [cves],
+        )
+    }
     result = {}
     for cve in cves:
-        score = facts.get(cve, {}).get("score")
+        fix = fixes.get(cve, {})
+        # NVD's score first, else the one of the CVE record (rule 18).
+        score, score_from = facts.get(cve, {}).get("score"), "nvd"
+        if score is None:
+            score, score_from = fix.get("score"), "record"
         probability = facts.get(cve, {}).get("epss")
         exploited = "yes" if cve in listed else "no" if fresh else "unknown"
         since = listed.get(cve)
@@ -112,7 +142,9 @@ def cve_objects(conn, cves: list[str]) -> dict[str, dict]:
             "exploited_since": since.isoformat() if since else None,
             "severity": urgency.severity(score),
             "cvss_score": score,
+            "cvss_from": score_from if score is not None else None,
             "attack_probability": probability,
+            "fix": fixed_versions(cve, fix),
         }
     return result
 

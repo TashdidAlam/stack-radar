@@ -1,23 +1,43 @@
 // One story, support date, new patch or open problem, beside the list. On a phone it comes up from the bottom.
 import { useState } from 'react'
 import type { Cve, Story, Tool } from './api'
-import { Discussions, Icon, Out, go } from './parts'
+import { fixSource, hasFix, noFix, productLines } from './fix'
+import { Discussions, Icon, Out, go, type RowActions } from './parts'
 import { toolNames, type Shape, type Todo } from './todo'
 import { LABELS, TOPICS, count, date, itemTime, level, list, percent, storyTime, supportDate, supportLabel, when } from './words'
 
 const Unknown = () => <span className="q">unknown</span>
+
+/** Which version fixes it, and who says so (rule 61). */
+function Fixed({ cve: c }: { cve: Cve }) {
+  return (
+    <>
+      <dt>Which version fixes it?</dt>
+      <dd>
+        {c.fix.products.length
+          ? <ul className="fixes">{productLines(c).map((line, i) => <li key={i}>{line}</li>)}</ul>
+          : hasFix(c) ? null : noFix(c)}
+        {c.fix.url && !c.fix.rejected && (
+          <p><Out url={c.fix.url}>{c.fix.more ? 'And more, says' : 'Says'} {fixSource(c)}</Out></p>
+        )}
+      </dd>
+    </>
+  )
+}
 
 function Facts({ cve: c }: { cve: Cve }) {
   if (c.exploited === 'unknown' && c.cvss_score === null && c.attack_probability === null) {
     return (
       <dl>
         <dt>Facts</dt>
-        <dd><Unknown />: nothing from CISA, NVD or EPSS yet</dd>
+        <dd><Unknown />: nothing from CISA, NVD, the CVE record or EPSS yet</dd>
+        <Fixed cve={c} />
       </dl>
     )
   }
   return (
     <dl>
+      <Fixed cve={c} />
       <dt>Do attackers use it?</dt>
       <dd>
         {c.exploited === 'yes' ? <>Yes, on the list of CISA{c.exploited_since && ` since ${date(c.exploited_since)}`}</>
@@ -26,8 +46,8 @@ function Facts({ cve: c }: { cve: Cve }) {
       </dd>
       <dt>How severe is it?</dt>
       <dd>
-        {c.cvss_score === null ? <><Unknown />, we have no score from NVD</>
-          : `${c.cvss_score.toFixed(1)} of 10, ${c.severity}, says NVD`}
+        {c.cvss_score === null ? <><Unknown />, we have no score from NVD or the CVE record</>
+          : `${c.cvss_score.toFixed(1)} of 10, ${c.severity}, says ${c.cvss_from === 'record' ? 'the CVE record' : 'NVD'}`}
       </dd>
       <dt>How likely is an attack?</dt>
       <dd>
@@ -47,14 +67,18 @@ interface Props {
   mine: boolean
   /** The address is that of a support date, a patch or an open problem, not of a story. */
   entry: boolean
-  onDone: (todo: Todo) => void
+  kept: RowActions['kept']
+  onDone: RowActions['onDone']
+  onLater: RowActions['onLater']
+  onSave: RowActions['onSave']
+  onCopy: (story: Story) => void
   onClose: () => void
 }
 
 /** Some notices name hundreds of holes. */
 const FIRST = 10
 
-export function Panel({ todo, story, tools, chosen, mine, entry, onDone, onClose }: Props) {
+export function Panel({ todo, story, tools, chosen, mine, entry, kept, onDone, onLater, onSave, onCopy, onClose }: Props) {
   const [every, setEvery] = useState<string | null>(null)
   const close = <button type="button" className="close" onClick={onClose}>Close</button>
   if (!story && !todo) {
@@ -78,6 +102,8 @@ export function Panel({ todo, story, tools, chosen, mine, entry, onDone, onClose
   const patch = todo?.patch
   const outage = todo?.outage
   const kind = outage ? 'Open problem' : patch ? 'New patch' : todo?.why.split(',')[0]
+  const pages = (story ? story.tools : outage ? outage.provider.tools.filter(id => chosen.has(id)) : [row?.id ?? patch!.tool.id])
+    .flatMap(id => tools.get(id) ?? [])
   return (
     <>
       {close}
@@ -92,12 +118,33 @@ export function Panel({ todo, story, tools, chosen, mine, entry, onDone, onClose
       {story?.items[0].snippet && <p className="snippet">{story.items[0].snippet}</p>}
       {outage?.incident.note && <p className="snippet">{outage.incident.note}</p>}
       {story && <p className="soft">Newest article: {storyTime(story)}. Topic: {list(story.topics.map(t => TOPICS[t]))}.</p>}
-      {todo && mine && (
+      {((todo && mine) || story) && (
         <div className="btns">
-          <button type="button" data-done={todo.key} onClick={() => onDone(todo)}>
-            {todo.done ? 'Not done' : 'Done'}<kbd aria-hidden="true">e</kbd>
-          </button>
+          {todo && mine && (
+            <button type="button" data-done={todo.key} onClick={() => onDone(todo)}>
+              {todo.done ? 'Not done' : 'Done'}<kbd aria-hidden="true">e</kbd>
+            </button>
+          )}
+          {story && (
+            <button type="button" onClick={() => onSave(story)}>
+              {Object.hasOwn(kept, story.id) ? 'Unsave' : 'Save'}<kbd aria-hidden="true">s</kbd>
+            </button>
+          )}
+          {todo && mine && !todo.done && (
+            <button type="button" onClick={() => onLater(todo)}>
+              {todo.later ? 'Bring back' : 'Later'}<kbd aria-hidden="true">z</kbd>
+            </button>
+          )}
+          {story?.topics.includes('security') && (
+            <button type="button" onClick={() => onCopy(story)}>Copy ticket text</button>
+          )}
         </div>
+      )}
+      {pages.length > 0 && (
+        <p className="soft tool-links">
+          {pages.length === 1 ? 'Tool page: ' : 'Tool pages: '}
+          {pages.map(t => <a key={t.id} href={go(`tool/${t.id}`)} translate="no">{t.name}</a>)}
+        </p>
       )}
       {row && (
         <>
@@ -170,7 +217,7 @@ export function Panel({ todo, story, tools, chosen, mine, entry, onDone, onClose
         </>
       )}
       {story && !story.cves.length && n === 2 && (
-        <p><b>No security hole named.</b> Without a CVE number, severity, likelihood and attacks are <Unknown />.</p>
+        <p><b>No security hole named.</b> Without a CVE number, the fixed version, severity, likelihood and attacks are <Unknown />.</p>
       )}
       {story && story.discussions.length > 0 && (
         <>

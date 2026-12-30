@@ -37,6 +37,26 @@ export interface Post {
   tools: string[]
   discussions: Discussion[]
 }
+/** One affected product of a CVE record or an advisory. */
+export interface Product {
+  name: string
+  /** Versions that have the fix, one for each branch. */
+  fixed: string[]
+  /** Last versions known to have the hole, where no fix is named. */
+  last_affected: string[]
+  /** For some affected versions no fix is named. */
+  partial: boolean
+}
+/** The fixed versions, with where they come from (rules 60 and 61). */
+export interface Fix {
+  /** False until the CVE record was read, or while it is not published. */
+  read: boolean
+  rejected: boolean
+  source: 'record' | 'advisory' | null
+  url: string | null
+  products: Product[]
+  more: boolean
+}
 export interface Cve {
   id: string
   url: string
@@ -45,7 +65,10 @@ export interface Cve {
   exploited_since: string | null
   severity: 'critical' | 'high' | 'medium' | 'low' | 'none' | 'unknown'
   cvss_score: number | null
+  /** Who gave the score. */
+  cvss_from: 'nvd' | 'record' | null
   attack_probability: number | null
+  fix: Fix
 }
 export interface Story {
   id: string

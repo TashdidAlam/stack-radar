@@ -1,24 +1,21 @@
 // Today: the list on the left, sorted by when, the radar on the right, and what is new below.
 import { useState } from 'react'
 import type { Provider, Status, Story, Tool } from './api'
-import { Icon, NewsRow, TodoRow, go } from './parts'
+import { Icon, NewsRow, TodoRow, go, type RowActions } from './parts'
 import { Radar } from './radar'
 import { canSave, type Saved } from './saved'
 import { RINGS, storyTodo, todos, toolNames, type Todo } from './todo'
 import { hiddenNote, type Hidden } from './noise'
 import { count, current, gaps, kindOf, level, list, mineProviders, statusGaps, supportRows, today, when } from './words'
 
-export interface Lists {
+export interface Lists extends RowActions {
   stories: Story[]
   tools: Map<string, Tool>
   chosen: Map<string, string>
   saved: Saved
   /** Null if the status pages could not be loaded. */
   providers: Provider[] | null
-  selected: string | null
   read: Set<string>
-  onOpen: (key: string) => void
-  onDone: (todo: Todo) => void
   /** What the rules against noise took out of `stories`. */
   hidden: Hidden
 }
@@ -39,7 +36,8 @@ export function missing({ status, stale }: Pick<Freshness, 'status' | 'stale'>):
 
 export function Gaps(props: Freshness & { extra?: string[] }) {
   const out = [...missing(props), ...(props.extra ?? [])]
-  const badFacts = props.status?.sources.filter(s => s.kind === 'facts' && s.state !== 'ok') ?? []
+  // GitHub's advisories are only asked for some holes: not asked yet is no gap.
+  const badFacts = props.status?.sources.filter(s => s.kind === 'facts' && s.state !== 'ok' && !(s.id === 'ghsa' && s.state === 'waiting')) ?? []
   return (
     <>
       {out.length > 0 && (
@@ -59,18 +57,20 @@ export function Gaps(props: Freshness & { extra?: string[] }) {
 }
 
 /** The sentence at the top. It says no more than we know (rules 31, 32 and 35). */
-function answer(all: Todo[], open: Todo[], chosen: Map<string, string>, incomplete: boolean, mine: number, status: Status | null) {
+function answer(all: Todo[], open: Todo[], putOff: number, chosen: Map<string, string>, incomplete: boolean, mine: number, status: Status | null) {
   const at = (ring: number) => open.filter(t => t.ring === ring).length
   const rest = [at(1) && `${at(1)} more this week`, at(2) && `${at(2)} later`].filter(Boolean).join(', ')
   if (!chosen.size) {
     return { title: 'Choose your tools to see what affects you', text: 'Until then, this page only shows the latest news.' }
   }
+  const off = putOff ? `${count(putOff, 'thing is', 'things are')} hidden until tomorrow.` : ''
   if (at(0)) {
     const holes = open.some(t => t.ring === 0 && t.story)
     return {
       title: `${count(at(0), 'thing')} to do now`,
       text: [
         rest && `${rest}.`,
+        off,
         holes && 'A story linked to your tools names a hole that attackers use, or a high-risk one. Open it to see if you are affected: the hole may be in another product, or not in your version.',
       ].filter(Boolean).join(' '),
     }
@@ -79,8 +79,11 @@ function answer(all: Todo[], open: Todo[], chosen: Map<string, string>, incomple
     const unknown = open.some(t => t.shape === 'unknown')
     return {
       title: incomplete ? 'Nothing urgent found so far, but not everything was checked' : 'Nothing to do now',
-      text: [rest && `${rest}.`, unknown && "Some urgency is unknown. That doesn't mean it is harmless."].filter(Boolean).join(' '),
+      text: [rest && `${rest}.`, off, unknown && "Some urgency is unknown. That doesn't mean it is harmless."].filter(Boolean).join(' '),
     }
+  }
+  if (putOff) {
+    return { title: incomplete ? 'Nothing left for today, but not everything was checked' : 'Nothing left for today', text: off }
   }
   if (all.length) {
     return {
@@ -127,20 +130,23 @@ function StatusLine({ providers, chosen }: { providers: Provider[] | null; chose
 }
 
 export function Today(props: Lists & Freshness & { since: number; first: boolean }) {
-  const { stories, tools, chosen, saved, providers, selected, read, onOpen, onDone, status, since, first, hidden } = props
+  const { stories, tools, chosen, saved, providers, selected, read, onOpen, onDone, onLater, onSave, status, since, first, hidden } = props
   const [filter, setFilter] = useState<'mine' | 'all'>('mine')
   const [shown, setShown] = useState(50)
   const [doneOpen, setDoneOpen] = useState(false)
-  const pick = { selected, onOpen, onDone }
+  const [laterOpen, setLaterOpen] = useState(false)
+  const pick = { selected, kept: saved.kept, onOpen, onDone, onLater, onSave }
 
   const all = todos(stories, tools, chosen, saved, providers)
   // Stories without a security hole are not things to do, but they can be done too.
   const plain = stories.filter(s => level(s) === 4 && s.tools.some(t => chosen.has(t)))
-  const open = all.filter(t => !t.done)
-  const done = [...all, ...plain.map(s => storyTodo(s, tools, chosen, saved))].filter(t => t.done)
+  const open = all.filter(t => !t.done && !t.later)
+  const every = [...all, ...plain.map(s => storyTodo(s, tools, chosen, saved))]
+  const done = every.filter(t => t.done)
+  const putOff = every.filter(t => t.later)
   const notChecked = statusGaps(providers, chosen)
   const incomplete = missing(props).length + notChecked.length > 0
-  const a = answer(all, open, chosen, incomplete, stories.filter(s => s.tools.some(t => chosen.has(t))).length, status)
+  const a = answer(all, open, putOff.length, chosen, incomplete, stories.filter(s => s.tools.some(t => chosen.has(t))).length, status)
 
   // A story is new if nothing about it was here before.
   const fresh = stories.filter(s => Math.min(...s.items.map(i => Date.parse(i.first_seen_at))) > since)
@@ -170,6 +176,12 @@ export function Today(props: Lists & Freshness & { since: number; first: boolean
               </section>
             )
           })}
+          {putOff.length > 0 && (
+            <details className="fold done-group later-group" open={laterOpen}>
+              <summary onClick={e => { e.preventDefault(); setLaterOpen(!laterOpen) }}>Hidden until tomorrow ({putOff.length})</summary>
+              <ul>{laterOpen && putOff.map(t => <TodoRow key={t.key} todo={t} {...pick} />)}</ul>
+            </details>
+          )}
           {done.length > 0 && (
             <details className="fold done-group" open={doneOpen}>
               <summary onClick={e => { e.preventDefault(); setDoneOpen(!doneOpen) }}>Done ({done.length})</summary>
@@ -218,7 +230,7 @@ export function Today(props: Lists & Freshness & { since: number; first: boolean
           <button type="button" className="more" onClick={() => setShown(shown + 50)}>Show {Math.min(50, news.length - shown)} more</button>
         )}
         {hiddenNote(hidden) && <p className="note">{hiddenNote(hidden)}</p>}
-        <p className="note"><a href={go('news')}>All news of the last 14 days</a></p>
+        <p className="note"><a href={go('news')}>All news of the last 14 days</a> · <a href={go('week')}>The week as Markdown</a></p>
       </section>
     </>
   )
