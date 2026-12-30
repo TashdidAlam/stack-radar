@@ -68,25 +68,28 @@ export function News(props: Lists & Freshness & NewsProps) {
         <p>What happened in the last 14 days. <a href={go('week')}>The week as Markdown</a></p>
       </div>
       <Gaps {...props} />
-      <div className="find">
-        <label htmlFor="search">Search the news</label>
-        <input type="search" id="search" name="search" autoComplete="off" spellCheck={false} value={view.find}
-          onChange={e => setView({ ...view, find: e.target.value, shown: 50 })} />
-      </div>
-      <div className="bar">
-        <div className="seg" role="group" aria-label="Filter by topic">
-          {(Object.keys(TOPICS) as Filter[]).map(id => (
-            <button key={id} type="button" aria-pressed={id === view.topic} onClick={() => choose({ ...view, topic: id })}>{TOPICS[id]}</button>
-          ))}
+      {/* One row on a wide screen, so that more headlines fit on the first screen. */}
+      <div className="finder">
+        <div className="find">
+          <label htmlFor="search">Search the news</label>
+          <input type="search" id="search" name="search" autoComplete="off" spellCheck={false} value={view.find}
+            onChange={e => setView({ ...view, find: e.target.value, shown: 50 })} />
         </div>
-        <div className="seg">
-          {chosen.size > 0 && (
-            <button type="button" aria-pressed={view.mine} onClick={() => choose({ ...view, mine: !view.mine })}>Your tools only</button>
-          )}
-          <button type="button" aria-pressed={view.saved} onClick={() => choose({ ...view, saved: !view.saved })}>Saved ({savedCount})</button>
+        <div className="bar">
+          <div className="seg" role="group" aria-label="Filter by topic">
+            {(Object.keys(TOPICS) as Filter[]).map(id => (
+              <button key={id} type="button" aria-pressed={id === view.topic} onClick={() => choose({ ...view, topic: id })}>{TOPICS[id]}</button>
+            ))}
+          </div>
+          <div className="seg">
+            {chosen.size > 0 && (
+              <button type="button" aria-pressed={view.mine} onClick={() => choose({ ...view, mine: !view.mine })}>Your tools only</button>
+            )}
+            <button type="button" aria-pressed={view.saved} onClick={() => choose({ ...view, saved: !view.saved })}>Saved ({savedCount})</button>
+          </div>
+          {/* A screen reader hears the number while the reader types. */}
+          <p role="status">{count(total, 'story', 'stories')}</p>
         </div>
-        {/* A screen reader hears the number while the reader types. */}
-        <p role="status">{count(total, 'story', 'stories')}</p>
       </div>
       <div className="news-part">
         {days.map(([name, group]) => (

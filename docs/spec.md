@@ -110,7 +110,7 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 37. An open page asks for news every minute while it is visible, and when the reader comes back to it and the last try is at least a minute old. If the reader has scrolled down, new stories wait: the list stays where it is, and a line at the top says how many are new, and how many of them are about their tools.
 38. **Refresh** sends `POST /api/refresh`, which only tells `fetcher` to run. It needs the header `X-Stack-Radar: refresh`, which another website can't send, so only the portal's own page can call it. Rule 26 still holds. The page says how many stories are new, or why there are none.
 39. The radar has four sectors: security holes, end of support, new versions and outages. A sector whose data is missing says "not checked", so that an empty one never looks calm. The three rings are the groups of rule 22. Each dot stands for one thing to do, has the shape of its level and opens it. The list holds everything the radar shows.
-40. Keys: `j` and `k` go to the next and the previous row, `o` opens the original article, the status page of a problem or the release notes of a patch, `e` marks as done, `s` saves, `z` puts off until tomorrow, `/` searches, `r` refreshes, `Esc` closes the story panel. They do nothing while the reader types or holds Ctrl, Alt or the Windows key. Only `Ctrl+K`, or `Cmd+K`, works everywhere (rule 65). Everything a key does, a button and the menu of rule 65 do too.
+40. Keys: `j` and `k` go to the next and the previous row, `o` opens the original article, the status page of a problem or the release notes of a patch, `e` marks as done, `s` saves, `z` puts off until tomorrow, `/` searches, `r` refreshes, `Esc` closes the story panel; the focus returns to the row if it was in the panel, and else stays where it is. They do nothing while the reader types or holds Ctrl, Alt or the Windows key. Only `Ctrl+K`, or `Cmd+K`, works everywhere (rule 65). Everything a key does, a button and the menu of rule 65 do too.
 41. The page follows the light or dark theme of the system until the reader chooses one, and also when the system changes while it is open.
 
 ### My stack
@@ -150,7 +150,7 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 62. **Copy ticket text** copies the facts of a security story as plain text: headline, whether it is about the reader's tools, for each hole its level, severity, use by attackers and fixed versions, and the links. Only `http` and `https` links. No backticks, and nothing that loads a picture or runs HTML where it is pasted.
 63. **Save** keeps any story; the News page lists the saved ones, at most 500, with headline and link also after their 14 days. **Later** hides a thing to do until the next day; it waits in a closed group "Hidden until tomorrow" on Today, and comes back at once if rule 34 would bring back a done story. A thing is done or put off, never both. Done, Save and Later can be taken back and stay in the browser (rule 30).
 64. The News page has a **search**: all words typed must be in the headline, the snippet, a source name, a CVE number or a tool name of a story. It searches only what the page has loaded.
-65. **`Ctrl+K`** opens a menu that finds actions, tools and stories, also with letters left out in the name of a tool or an action. A button in the header opens it too, so it works without a keyboard.
+65. **`Ctrl+K`** opens a menu that finds actions, tools and stories, also with letters left out in the name of a tool or an action. A button in the header opens it too, so it works without a keyboard. It also takes back the last change that could be undone, after its note at the bottom is gone; the note stays while the pointer or the focus is on it.
 66. Every tool has a **page** (`#/tool/<id>`): its release lines with support and newest patch (rules 24 and 58, older ones without support folded), open problems of providers that run it, and its news of the last 14 days. The tool can be added to or removed from the reader's tools there.
 67. The **week** page (`#/week`) lists the last 7 days: security holes about the reader's tools with their fixed versions and whether they are done, other news about their tools, open problems, new patches, and the saved stories. Without tools it lists the holes that attackers use and the saved stories. **Copy as Markdown** copies it, and shows what it copies. Text from outside is escaped and loses its backticks, so a notes app shows it as text and runs nothing; the only links are `http` and `https` ones.
 
@@ -304,6 +304,12 @@ Version 2.0 step 2 replaced the screens of version 1. The design is `docs/design
 - **7a-2** Attack test of the whole app: hostile feeds, discussions, CVE records, status pages, releases, links, API requests, choices stored in the browser, the Markdown export and the workflows. Nothing runs, links nowhere else, hangs a service or lets the job that reads the websites publish.
 - **7a-3** A status entry with 400,000 spaces is read in under 5 seconds, and stored choices of any form break no page.
 - **7a-4** Keyboard, names for a screen reader, contrast and 390 px hold as in 2-7 on the public page, in light and dark, with real data.
+
+### Step 8 of 2.0: the last check
+
+- **8a-1** With real data, keyboard, contrast (text, light and dark) and 390 px hold as in 2-7: no control with the focus lies wholly behind the bar of pages, and `Esc` uncovers what the story panel covers without moving the focus.
+- **8a-2** With 1,000 stories a load of the list typically takes under 1 second on the owner's laptop (the middle value of several loads), and keys react in under 100 ms. The `api` runs two worker processes for this.
+- **8a-3** On a screen of 1160 × 955 pixels News shows at least 12 headlines: the search box and the filters share a row.
 
 ## Questions for the owner
 

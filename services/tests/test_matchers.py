@@ -99,8 +99,9 @@ def test_three_copies_and_one_is_killed(sources, conn, put, tmp_path):
         ]
         assert held
         assert 0 < pending(conn) < 10_000  # on the way: some done, some not
-        copies["victim"].send_signal(signal.SIGKILL)
-        assert copies["victim"].wait(10) == -signal.SIGKILL
+        copies["victim"].kill()  # SIGKILL on Linux; Windows has no signals
+        code = copies["victim"].wait(10)
+        assert code != 0 if sys.platform == "win32" else code == -signal.SIGKILL
         for source, headline in repeats[1250:]:  # while the others work, some already matched
             assert put(source, headline, date=date) == 0
         wait_for(lambda: pending(conn) == 0, 900, "the queue is empty")

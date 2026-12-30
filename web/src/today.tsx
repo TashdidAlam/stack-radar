@@ -167,10 +167,14 @@ export function Today(props: Lists & Freshness & { since: number; first: boolean
         <p>{today()}. {a.text}{mutedMine(hidden.mine)}</p>
         {!chosen.size && <p><a className="button" href={go('tools')}>Choose tools</a></p>}
       </div>
-      {chosen.size > 0 && <StatusLine providers={providers} chosen={chosen} />}
+      {chosen.size > 0
+        ? <StatusLine providers={providers} chosen={chosen} />
+        // A phone has no Status in its bar: it opens from here (rule 57).
+        : <p className="status-line narrow"><a href={go('status')}>Status page</a></p>}
       <Gaps {...props} extra={notChecked} />
       <div className="duo">
-        <div id="list" tabIndex={-1}>
+        {/* Named, so that "Skip to the list" says where it is and doesn't read every row. */}
+        <section id="list" tabIndex={-1} aria-label="Things to do">
           {chosen.size > 0 && RINGS.map((name, ring) => {
             const group = open.filter(t => t.ring === ring)
             return (
@@ -201,7 +205,7 @@ export function Today(props: Lists & Freshness & { since: number; first: boolean
               Support date unknown for {list(unsure.map(r => `${r.name} ${r.version}`))}. <a href={go('support')}>See versions</a>
             </p>
           )}
-        </div>
+        </section>
         <Radar todos={open} selected={selected} onOpen={onOpen} unread={[
           ...([...chosen.keys()].some(id => tools.get(id)!.has_versions && !tools.get(id)!.versions.length) ? [1, 2] : []),
           ...(!providers || mineProviders(providers, chosen).some(p => p.left_out) ? [3] : []),

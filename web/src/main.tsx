@@ -192,11 +192,25 @@ function App() {
   }, [update])
 
   const timer = useRef(0)
-  const say = useCallback((text: string, undo?: () => void) => {
-    setToast({ text, undo })
+  /** The note goes after 6 seconds, but not while the pointer or the focus is on it. */
+  const hide = useCallback(() => {
     clearTimeout(timer.current)
     timer.current = window.setTimeout(() => setToast(null), 6000)
   }, [])
+  /** The last change that can be taken back: the menu keeps it after the note is gone. */
+  const undoable = useRef<{ text: string; undo: () => void } | null>(null)
+  const say = useCallback((text: string, undo?: () => void) => {
+    const once = undo && (() => {
+      undoable.current = null
+      undo()
+      // Else a screen reader hears nothing: the note with the button just goes.
+      setToast({ text: 'Undone' })
+      hide()
+    })
+    if (once) undoable.current = { text, undo: once }
+    setToast({ text, undo: once })
+    hide()
+  }, [hide])
 
   const refreshing = useRef(false)
   const refresh = useCallback(async () => {
@@ -263,7 +277,9 @@ function App() {
   }, [])
 
   const close = useCallback(() => {
-    const key = panelKey
+    // The focus returns to the row only from the panel: Esc on a button that the panel covers leaves it there.
+    const inside = document.activeElement === document.body || document.activeElement?.closest('.panel')
+    const key = inside ? panelKey : null
     flushSync(() => {
       const { page, id } = under.current
       history.replaceState(history.state, '', go(page === 'tool' ? `tool/${id}` : page))
@@ -509,6 +525,8 @@ function App() {
       actions.push([`Open the source: ${title}`, () => openSource(key)])
     }
     const goTo = (path: string) => () => { location.hash = go(path) }
+    const last = undoable.current
+    if (last) actions.push([`Undo: ${last.text}`, last.undo])
     actions.push(
       ['Refresh the news', () => void refresh()],
       ['Search the news', search],
@@ -640,7 +658,8 @@ function App() {
       {/* Always there, so that a screen reader hears what appears in it. */}
       <div className="toasts" role="status">
         {toast && (
-          <p className="toast">
+          <p className="toast" onPointerEnter={() => clearTimeout(timer.current)} onPointerLeave={hide}
+            onFocus={() => clearTimeout(timer.current)} onBlur={hide}>
             <span>{toast.text}</span>
             {toast.undo && <button type="button" onClick={toast.undo}>Undo</button>}
           </p>
