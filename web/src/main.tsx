@@ -3,6 +3,8 @@ import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/schibsted-grotesk/wght.css'
 import { askRefresh, load, loadStatus, type Data, type Status } from './api'
+import { Community } from './community'
+import { shown } from './noise'
 import { Panel } from './panel'
 import { go } from './parts'
 import { change, markOf, prune, read, readLook, visit, watch, writeLook, type Look } from './saved'
@@ -21,10 +23,10 @@ const SCROLLED = 200
 
 type State = { phase: 'loading' } | { phase: 'error' } | ({ phase: 'ready' } & Data)
 
-const NAV = { '': 'Today', news: 'News', support: 'Versions', tools: 'My stack' }
+const NAV = { '': 'Today', news: 'News', community: 'Community', support: 'Versions', tools: 'My stack' }
 type Page = keyof typeof NAV
 
-// Addresses: #/  #/news  #/support  #/tools  #/tools/redis  #/use/<tool>,<tool>  #/story/<id>  #/due/<tool>:<version>
+// Addresses: #/  #/news  #/community  #/support  #/tools  #/tools/redis  #/use/<tool>,<tool>  #/story/<id>  #/due/<tool>:<version>
 const useHash = () =>
   useSyncExternalStore(
     update => {
@@ -160,7 +162,7 @@ function App() {
       for (let i = 0; due && i < 60; i++) {
         await new Promise(done => setTimeout(done, 1000))
         const status = await loadStatus()
-        read = status.sources.filter(s => s.kind === 'news' && Date.parse(s.last_attempt_at ?? '') >= Date.parse(at)).length
+        read = status.sources.filter(s => s.kind !== 'facts' && Date.parse(s.last_attempt_at ?? '') >= Date.parse(at)).length
         if (read >= due && !status.pending_items) break
         // On Kubernetes nobody listens: the fetcher runs on a schedule there.
         if (i >= 14 && !read) break
@@ -188,7 +190,8 @@ function App() {
   const tools = new Map(data?.tools.map(t => [t.id, t]))
   // A saved tool that no longer exists is ignored.
   const chosen = new Map(Object.entries(saved.tools).filter(([tool]) => tools.has(tool)))
-  const stories = data?.stories.filter(s => !held.has(s.id)) ?? []
+  // Adverts and muted websites are out; new stories that wait are not there yet.
+  const { stories, hidden } = shown(data?.stories.filter(s => !held.has(s.id)) ?? [], saved.muted, chosen)
   const story = path === 'story' ? data?.stories.find(s => s.id === panelKey) : undefined
   const panelTodo =
     !data || !panelKey ? undefined
@@ -252,6 +255,17 @@ function App() {
     if (focused) (next ? focusRow(next.dataset.key!) : document.querySelector<HTMLElement>('.done-group summary')?.focus())
   }, [say])
 
+  const mute = useCallback((id: string, name: string) => {
+    const off = !read().muted.includes(id)
+    const set = (value: boolean) =>
+      setSaved(change(now => ({ ...now, muted: value ? [...now.muted.filter(m => m !== id), id] : now.muted.filter(m => m !== id) })))
+    set(off)
+    say(off ? `${name} is muted` : `${name} is shown again`, () => {
+      set(!off)
+      setToast(null)
+    })
+  }, [say])
+
   // --- keys -----------------------------------------------------------------
 
   const keys = useRef<(e: KeyboardEvent) => void>(undefined)
@@ -260,16 +274,21 @@ function App() {
     if (e.key === 'Escape') return void (panelKey && close())
     if (e.repeat && e.key !== 'j' && e.key !== 'k') return
     if (e.key === 'r') return void refresh()
-    const rows = [...document.querySelectorAll<HTMLElement>('main [data-key] .open')]
+    const rows = [...document.querySelectorAll<HTMLElement>('main [data-key] .open, main [data-post] .link a')]
     const keyOf = (row: Element) => row.closest<HTMLElement>('[data-key]')!.dataset.key!
     const focused = document.activeElement?.closest<HTMLElement>('main [data-key]')?.dataset.key
-    const at = rows.findIndex(r => r === document.activeElement?.closest('[data-key]')?.querySelector('.open'))
+    const at = rows.findIndex(r => r === document.activeElement?.closest('[data-key]')?.querySelector('.open, .link a'))
     const current = at >= 0 ? at : rows.findIndex(r => keyOf(r) === panelKey)
+    if (e.key === 'o') {
+      // A community post has no story of its own: open its article.
+      const post = document.activeElement?.closest('main [data-post]')
+      if (post) return void post.querySelector<HTMLAnchorElement>('.link a')?.click()
+    }
     if (e.key === 'j' || e.key === 'k') {
       const row = rows[Math.max(0, Math.min(rows.length - 1, current < 0 ? 0 : current + (e.key === 'j' ? 1 : -1)))]
       if (!row) return
       e.preventDefault()
-      open(keyOf(row), true)
+      if (!row.closest('[data-post]')) open(keyOf(row), true)
       row.focus()
       row.scrollIntoView({ block: 'nearest' })
       return
@@ -357,7 +376,7 @@ function App() {
     )
   } else {
     const lists = {
-      stories, tools, chosen, saved, selected: panelKey, read: opened, onOpen: open, onDone: mark,
+      stories, hidden, tools, chosen, saved, selected: panelKey, read: opened, onOpen: open, onDone: mark,
       status: state.status, stale, retry: () => void update(),
     }
     content =
@@ -366,7 +385,11 @@ function App() {
           linked={path === 'use' ? linkedIds(id) : null} closeLink={closeLink} />
       )
       : page === 'support' ? <Versions tools={tools} chosen={chosen} />
-      : page === 'news' ? <News {...lists} view={view} setView={setView} announce={say} />
+      : page === 'news' ? <News {...lists} view={view} setView={setView} announce={say} onMute={mute} />
+      : page === 'community' ? (
+        <Community posts={state.posts} tools={tools} chosen={chosen} muted={saved.muted} onMute={mute} onOpen={open}
+          storyIds={new Set(state.stories.map(s => s.id))} status={state.status} stale={stale} retry={lists.retry} />
+      )
       : <Today {...lists} since={seen.since} first={seen.first} />
   }
 

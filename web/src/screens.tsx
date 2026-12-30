@@ -1,6 +1,7 @@
 // News and Versions.
 import type { Story, Tool } from './api'
 import { Legend, NewsRow, Sources, go } from './parts'
+import { hiddenNote } from './noise'
 import { storyTodo } from './todo'
 import { Gaps, missing, why, type Freshness, type Lists } from './today'
 import { TOPICS, cap, count, dayName, list, supportClass, supportDate, supportLabel, supportRows, type Filter } from './words'
@@ -11,8 +12,15 @@ export interface View {
   shown: number
 }
 
-export function News(props: Lists & Freshness & { view: View; setView: (view: View) => void; announce: (text: string) => void }) {
-  const { stories, tools, chosen, saved, selected, read, onOpen, onDone, status, view, setView, announce } = props
+interface NewsProps {
+  view: View
+  setView: (view: View) => void
+  announce: (text: string) => void
+  onMute: (id: string, name: string) => void
+}
+
+export function News(props: Lists & Freshness & NewsProps) {
+  const { stories, tools, chosen, saved, selected, read, onOpen, onDone, status, view, setView, announce, hidden, onMute } = props
   const inView = (v: View) =>
     stories.filter(s => (v.topic === 'all' || s.topics.includes(v.topic)) && (!v.mine || s.tools.some(t => chosen.has(t))))
   const news = inView(view)
@@ -67,10 +75,11 @@ export function News(props: Lists & Freshness & { view: View; setView: (view: Vi
             {missing(props).length ? `No ${noun} yet, but not everything was checked.` : `No ${noun} in the last 14 days.`}
           </p>
         )}
+        {hiddenNote(hidden) && <p className="note">{hiddenNote(hidden)}</p>}
         {left > 0 && <button type="button" className="more" onClick={() => setView({ ...view, shown: view.shown + 50 })}>Show {Math.min(50, left)} more</button>}
       </div>
       <Legend />
-      {status && <Sources sources={status.sources} />}
+      {status && <Sources sources={status.sources.filter(s => s.kind !== 'community')} muted={saved.muted} onMute={onMute} />}
     </>
   )
 }

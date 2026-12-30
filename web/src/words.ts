@@ -6,6 +6,8 @@ export const level = (x: { urgency: Story['urgency'] }) => LEVELS.indexOf(x.urge
 export const LABELS = ['Attackers use this now', 'High risk', 'Urgency unknown', 'Lower risk', '']
 export const TOPICS = { all: 'All', security: 'Security', ai: 'AI', cloud: 'Cloud' }
 export type Filter = keyof typeof TOPICS
+/** Why a story that is not about the reader's tools is here. */
+export const kindOf = (s: Story) => (s.topics[0] === 'ai' ? 'AI news' : `${TOPICS[s.topics[0]]} news`)
 
 export const count = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`
 export const list = (a: string[]) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1])

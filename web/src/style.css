@@ -113,6 +113,21 @@ footer { margin-top: 3rem; border-top: 1px solid var(--line); padding-top: 1rem;
 .news .why { font-weight: 450; color: var(--soft); font-size: .875rem; margin-inline-start: .6rem; }
 .fresh time { color: var(--ink); font-weight: 750; }
 .empty { padding: 1.25rem .5rem; color: var(--soft); }
+.talked, .posts .row { flex-wrap: wrap; }
+.talked > .open { flex-basis: 100%; }
+.talked > .acts { top: .2rem; }
+.under { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; padding: 0 .5rem .35rem 6.6rem; font-size: .875rem; color: var(--soft); }
+.talks { display: flex; flex-wrap: wrap; gap: 0 1rem; }
+.post { flex: 1; display: grid; grid-template-columns: 4.25rem minmax(0, 1fr) auto; gap: 0 .6rem; align-items: baseline; padding: .2rem .5rem; min-height: 2.25rem; }
+.post .link { font-weight: 600; }
+.post .link a { text-decoration: none; }
+.post .link a:hover { text-decoration: underline; }
+.posts .under { padding-inline-start: 5.35rem; }
+.under a, .link-btn { display: inline-block; padding-block: .15rem; }
+.link-btn { text-decoration: underline; text-underline-offset: .18em; }
+.under a:hover, .link-btn:hover { color: var(--ink); }
+.mute { padding: .1rem .55rem; border-radius: 5px; background: var(--sunk); font-size: .875rem; font-weight: 600; }
+.mute:hover { background: var(--pick); }
 .note { margin: 1.5rem .5rem 0; color: var(--soft); font-size: .875rem; max-width: 62ch; }
 .fold { margin: 1.25rem .5rem 0; }
 .fold > summary { cursor: pointer; font-weight: 600; color: var(--soft); padding-block: .35rem; }
@@ -226,7 +241,8 @@ input[type=search], input[type=text], select { max-width: 100%; min-height: 2.75
 .key li { display: flex; gap: .75rem; align-items: start; }
 .key .icon { margin-top: .2rem; }
 .sources { max-width: 40rem; }
-.sources li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; padding-block: .3rem; border-bottom: 1px solid var(--line); }
+.sources li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto) 4.5rem; align-items: center; gap: 0 .75rem; padding-block: .3rem; border-bottom: 1px solid var(--line); }
+.sources .mute { justify-self: end; }
 
 @media (min-width: 1000px) {
   .shift .news-part { margin-inline-end: calc(var(--panel) - 1rem); }
@@ -250,6 +266,11 @@ input[type=search], input[type=text], select { max-width: 100%; min-height: 2.75
   .news .open { grid-template-columns: 3.4rem 1.25rem minmax(0, 1fr); }
   .news .src { display: none; }
   .news .why { display: block; margin: 0; }
+  .under, .posts .under { padding-inline-start: 4.5rem; }
+  .talked > .open { padding-bottom: 0; }
+  .post { grid-template-columns: 3.4rem minmax(0, 1fr); }
+  /* A stranger's link: the name of its website stays beside it. */
+  .post .src { display: block; grid-column: 2; font-size: .875rem; color: var(--soft); white-space: normal; }
   .toasts { inset-block-end: 4.5rem; }
   .btns kbd { display: none; }
   .support li { grid-template-columns: minmax(0, 1fr); }

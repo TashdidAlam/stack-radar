@@ -16,7 +16,13 @@ GROUPS = (
 )  # fmt: skip
 LOGO_PATTERN = re.compile(r"(devicon:)?[a-z0-9]+")
 # A feed about one tool: its items affect the tool without naming it (rule 7).
-FEED_TOOLS = {"kubernetes-cve": "kubernetes"}
+FEED_TOOLS = {
+    "kubernetes-cve": "kubernetes",
+    "ubuntu-notices": "ubuntu",
+    "debian-security": "debian",
+    "gcp-releases": "google-cloud",
+    "databricks-releases": "databricks",
+}
 
 
 # Feeds write a hyphen in many ways: "GPT‑6" must match "GPT-6".

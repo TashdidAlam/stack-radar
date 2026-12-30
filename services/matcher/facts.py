@@ -164,8 +164,15 @@ def nvd_score(data: dict, cve: str) -> float | None:
 
 
 def update_nvd(conn: psycopg.Connection, template: str) -> None:
-    pick = f"""SELECT cve FROM cve_facts WHERE nvd_next <= now() AND cve IN ({SHOWN})
-               ORDER BY nvd_next, cve DESC LIMIT 1 FOR UPDATE SKIP LOCKED"""
+    # One notice can name thousands of holes and NVD answers one every few seconds. So those
+    # never asked come first, and among them those of items that name few.
+    pick = """SELECT f.cve FROM cve_facts f JOIN (
+                  SELECT c AS cve, min(cardinality(cves)) AS size FROM items, unnest(cves) AS c
+                  WHERE item_time >= now() - interval '14 days' AND story_id IS NOT NULL
+                  GROUP BY c) s USING (cve)
+              WHERE f.nvd_next <= now()
+              ORDER BY f.nvd_next > 'epoch', s.size, f.nvd_next, f.cve DESC
+              LIMIT 1 FOR UPDATE OF f SKIP LOCKED"""
     if not conn.execute(pick).fetchone() or not _take_turn(conn, "nvd", NVD_INTERVAL):
         return
     row = conn.execute(

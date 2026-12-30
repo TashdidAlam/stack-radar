@@ -5,7 +5,8 @@ import { NewsRow, TodoRow, go } from './parts'
 import { Radar } from './radar'
 import { canSave, type Saved } from './saved'
 import { RINGS, storyTodo, todos, toolNames, type Todo } from './todo'
-import { count, gaps, level, list, supportRows, today, when } from './words'
+import { hiddenNote, type Hidden } from './noise'
+import { count, gaps, kindOf, level, list, supportRows, today, when } from './words'
 
 export interface Lists {
   stories: Story[]
@@ -16,6 +17,8 @@ export interface Lists {
   read: Set<string>
   onOpen: (key: string) => void
   onDone: (todo: Todo) => void
+  /** What the rules against noise took out of `stories`. */
+  hidden: Hidden
 }
 
 export interface Freshness {
@@ -89,13 +92,17 @@ function answer(all: Todo[], open: Todo[], chosen: Map<string, string>, incomple
   return { title: 'Nothing affects your tools', text: `All ${feeds} news sources were read.` }
 }
 
+/** A mute never makes the sentence at the top say more than we know. */
+const mutedMine = (n: number) =>
+  n ? ` ${count(n, 'story', 'stories')} about your tools ${n === 1 ? 'is' : 'are'} hidden because you muted the website.` : ''
+
 export function why(story: Story, tools: Map<string, Tool>, chosen: Map<string, string>) {
   const own = toolNames(story, tools, chosen)
-  return own.length ? `You use ${list(own)}` : ''
+  return own.length ? `You use ${list(own)}` : kindOf(story)
 }
 
 export function Today(props: Lists & Freshness & { since: number; first: boolean }) {
-  const { stories, tools, chosen, saved, selected, read, onOpen, onDone, status, since, first } = props
+  const { stories, tools, chosen, saved, selected, read, onOpen, onDone, status, since, first, hidden } = props
   const [filter, setFilter] = useState<'mine' | 'all'>('mine')
   const [shown, setShown] = useState(50)
   const [doneOpen, setDoneOpen] = useState(false)
@@ -119,7 +126,7 @@ export function Today(props: Lists & Freshness & { since: number; first: boolean
     <>
       <div className="head">
         <h1 tabIndex={-1}>{a.title}</h1>
-        <p>{today()}. {a.text}</p>
+        <p>{today()}. {a.text}{mutedMine(hidden.mine)}</p>
         {!chosen.size && <p><a className="button" href={go('tools')}>Choose tools</a></p>}
       </div>
       <Gaps {...props} />
@@ -180,6 +187,7 @@ export function Today(props: Lists & Freshness & { since: number; first: boolean
         {news.length > shown && (
           <button type="button" className="more" onClick={() => setShown(shown + 50)}>Show {Math.min(50, news.length - shown)} more</button>
         )}
+        {hiddenNote(hidden) && <p className="note">{hiddenNote(hidden)}</p>}
         <p className="note"><a href={go('news')}>All news of the last 14 days</a></p>
       </section>
     </>

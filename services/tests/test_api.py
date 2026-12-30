@@ -76,6 +76,7 @@ def check_error(response, status, code):
 # Every address that reads data, and its path in the contract.
 DATA_PATHS = {
     "/api/stories": "/api/stories",
+    "/api/community": "/api/community",
     f"/api/stories/{uuid.uuid4()}": "/api/stories/{story_id}",
     "/api/tools": "/api/tools",
     "/api/sources": "/api/sources",
@@ -156,7 +157,8 @@ def test_only_reading(client, conn, filled, method):
     snapshot = "SELECT (SELECT count(*) FROM items) a, (SELECT count(*) FROM sources) b"
     before = conn.execute(snapshot).fetchone()
     for path in (
-        "/health", "/api/stories", f"/api/stories/{story}", "/api/tools", "/api/sources",
+        "/health", "/api/stories", f"/api/stories/{story}", "/api/community", "/api/tools",
+            "/api/sources",
         "/", "/api/nothing",
     ):  # fmt: skip
         answer = client.request(method, path)

@@ -9,8 +9,12 @@ import os
 import yaml
 
 
-def _feed(source_id: str, name: str, topic: str, url: str) -> dict:
-    return {"id": source_id, "name": name, "topic": topic, "url": url}
+def _feed(source_id: str, name: str, topic: str, url: str, **extra) -> dict:
+    return {"id": source_id, "name": name, "topic": topic, "url": url, **extra}
+
+
+def _releases(source_id: str, name: str, url: str) -> dict:
+    return _feed(source_id, name, "cloud", url)
 
 
 BRIEF = {
@@ -45,6 +49,73 @@ BRIEF = {
         _feed("wired", "WIRED", "cloud", "https://www.wired.com/feed/rss"),
         _feed("bbc-technology", "BBC Technology", "cloud",
               "https://feeds.bbci.co.uk/news/technology/rss.xml"),
+        # Version 2.0: security
+        _feed("thehackernews", "The Hacker News", "security",
+              "https://feeds.feedburner.com/TheHackersNews"),
+        _feed("sans-isc", "SANS ISC", "security", "https://isc.sans.edu/rssfeed_full.xml"),
+        _feed("microsoft-security", "Microsoft Security Blog", "security",
+              "https://www.microsoft.com/en-us/security/blog/feed/"),
+        _feed("project-zero", "Google Project Zero", "security",
+              "https://projectzero.google/feed.xml"),
+        _feed("wiz", "Wiz", "security", "https://www.wiz.io/feed/rss.xml"),
+        _feed("unit42", "Unit 42", "security", "https://unit42.paloaltonetworks.com/feed/"),
+        _feed("talos", "Cisco Talos", "security", "https://blog.talosintelligence.com/rss/"),
+        _feed("ubuntu-notices", "Ubuntu Security", "security",
+              "https://ubuntu.com/security/notices/rss.xml"),
+        _feed("debian-security", "Debian Security", "security",
+              "https://www.debian.org/security/dsa"),
+        _feed("schneier", "Schneier on Security", "security",
+              "https://www.schneier.com/feed/atom/"),
+        # AI
+        _feed("deepmind", "Google DeepMind", "ai", "https://deepmind.google/blog/rss.xml"),
+        _feed("simonwillison", "Simon Willison", "ai",
+              "https://simonwillison.net/atom/everything/"),
+        _feed("latent-space", "Latent Space", "ai", "https://latent.space/feed"),
+        _feed("import-ai", "Import AI", "ai", "https://importai.substack.com/feed"),
+        # Cloud and DevOps
+        _feed("aws-blog", "AWS News Blog", "cloud", "https://aws.amazon.com/blogs/aws/feed/"),
+        _feed("azure-blog", "Azure Blog", "cloud",
+              "https://azure.microsoft.com/en-us/blog/feed/"),
+        _feed("azure-devops-blog", "Azure DevOps Blog", "cloud",
+              "https://devblogs.microsoft.com/devops/feed/"),
+        _feed("cncf", "CNCF", "cloud", "https://www.cncf.io/feed/"),
+        _feed("newstack", "The New Stack", "cloud", "https://thenewstack.io/feed/"),
+        _feed("infoq", "InfoQ", "cloud", "https://feed.infoq.com/"),
+        _feed("hashicorp", "HashiCorp", "cloud", "https://www.hashicorp.com/blog/feed.xml"),
+        _feed("docker", "Docker", "cloud", "https://www.docker.com/feed/"),
+        _feed("grafana", "Grafana", "cloud", "https://grafana.com/blog/index.xml"),
+        _feed("gitlab", "GitLab", "cloud", "https://about.gitlab.com/atom.xml"),
+        _feed("cloudflare-blog", "Cloudflare", "cloud", "https://blog.cloudflare.com/rss/"),
+        # Every headline of this feed is only a date.
+        _feed("gcp-releases", "Google Cloud release notes", "cloud",
+              "https://docs.cloud.google.com/feeds/gcp-release-notes.xml",
+              prefix="Google Cloud release notes: "),
+        _feed("databricks-releases", "Databricks release notes", "cloud",
+              "https://docs.databricks.com/aws/en/feed.xml"),
+        # Tech
+        _feed("lwn", "LWN", "cloud", "https://lwn.net/headlines/rss"),
+        _feed("phoronix", "Phoronix", "cloud", "https://www.phoronix.com/rss.php"),
+        _feed("theverge", "The Verge", "cloud", "https://www.theverge.com/rss/index.xml"),
+        _feed("techmeme", "Techmeme", "cloud", "https://www.techmeme.com/feed.xml"),
+        _feed("stackoverflow", "Stack Overflow Blog", "cloud",
+              "https://stackoverflow.blog/feed/"),
+        # News about new versions
+        _releases("github-changelog", "GitHub Changelog",
+                  "https://blog.github.com/changelog/feed/"),
+        _releases("nodejs-releases", "Node.js releases",
+                  "https://nodejs.org/en/feed/releases.xml"),
+        _releases("postgresql-news", "PostgreSQL news", "https://www.postgresql.org/news.rss"),
+        _releases("python-blog", "Python blog", "https://blog.python.org/feeds/posts/default"),
+        _releases("go-blog", "Go blog", "https://go.dev/blog/feed.atom"),
+        _releases("rust-blog", "Rust blog", "https://blog.rust-lang.org/feed.xml"),
+    ],
+    # Posts that people discuss. They are never news items (rules against noise, 4).
+    "community": [
+        {"id": "hackernews", "name": "Hacker News", "kind": "hackernews",
+         "url": "https://hn.algolia.com/api/v1/search_by_date?tags=story&hitsPerPage=200"
+                "&numericFilters=points%3E50,created_at_i%3E{since}"},
+        {"id": "lobsters", "name": "Lobsters", "kind": "lobsters",
+         "url": "https://lobste.rs/rss", "every": 115},  # minutes: every 2nd hourly run
     ],
     "cisa": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
     "epss": "https://api.first.org/data/v1/epss?cve={cve}",
