@@ -10,5 +10,3 @@ dist/
 *.tfstate
 *.tfstate.*
 *.tfplan
-state/
-out/

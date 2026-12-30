@@ -1,10 +1,5 @@
-"""python -m matcher: match pending items, and keep the facts up to date.
+"""python -m matcher: match pending items, and keep the facts up to date."""
 
-With --once --minutes N it matches what is pending, asks for facts and ends, after N minutes
-at the latest.
-"""
-
-import argparse
 import logging
 import threading
 import time
@@ -35,34 +30,7 @@ def forever(name: str, step) -> None:
             time.sleep(5)
 
 
-def once(known: list, sources: dict, seconds: float) -> None:
-    """Until no item and no fact is waiting, or the time is up. What is left waits for the
-    next run."""
-    end = time.monotonic() + seconds
-    with db.connect() as conn:
-        conn.execute("SET idle_in_transaction_session_timeout = '60s'")
-        db.prepare(conn, sources)
-        rematch(conn, known)
-        quiet = 0
-        while time.monotonic() < end:
-            if process_one(conn, known):
-                quiet = 0
-                continue
-            waiting = conn.execute(
-                "SELECT 1 FROM items WHERE pending_since IS NOT NULL AND retry_at <= now() LIMIT 1"
-            ).fetchone()
-            # Twice in a row: a number being asked for right now is not due at this moment.
-            quiet = 0 if waiting or facts.due(conn) else quiet + 1
-            if quiet > 5:
-                return
-            time.sleep(1)
-
-
 def main() -> None:
-    parser = argparse.ArgumentParser(prog="matcher")
-    parser.add_argument("--once", action="store_true", help="one run, then end")
-    parser.add_argument("--minutes", type=float, default=10, help="longest time of --once")
-    options = parser.parse_args()
     known = tools.load()
     sources = config.sources()
     # Facts run beside the queue: a slow source must not hold up new stories.
@@ -78,8 +46,6 @@ def main() -> None:
             args=("records", lambda conn: facts.update_record(conn, sources["cve"])),
             daemon=True,
         ).start()
-    if options.once:
-        return once(known, sources, options.minutes * 60)
     rematched = False
 
     def step(conn) -> bool:

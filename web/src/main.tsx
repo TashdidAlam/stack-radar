@@ -9,7 +9,6 @@ import { ticket, web } from './fix'
 import { Menu, type Choice } from './menu'
 import { shown } from './noise'
 import { Panel } from './panel'
-import { PUBLIC } from './publicPage'
 import { go } from './parts'
 import { change, keep, markOf, prune, pruneDue, read, readLook, tomorrow, visit, watch, writeLook, type Look, type Saved } from './saved'
 import { MyStack } from './mystack'
@@ -221,8 +220,7 @@ function App() {
       // Pressed while the page still loads: what comes with that load is not new.
       const shown = last.current?.data ?? (await update())
       const before = new Set(shown?.stories.map(s => s.id))
-      // Behind the public page no fetcher runs: there only the newest file is loaded.
-      const { at, due } = PUBLIC ? { at: '', due: 0 } : await askRefresh()
+      const { at, due } = await askRefresh()
       let read = 0
       // The fetcher reads and the matcher sorts in; look every second until both are through.
       for (let i = 0; due && i < 60; i++) {
@@ -239,7 +237,6 @@ function App() {
       const added = data.stories.filter(s => !before.has(s.id)).length
       say(
         added ? count(added, 'new story', 'new stories')
-          : PUBLIC ? 'No new stories. This page reads the websites every 3 hours.'
           : !due ? 'No new stories. All websites were read less than 30 minutes ago.'
           : read < due ? 'No new stories yet'
           : 'No new stories',
@@ -559,7 +556,7 @@ function App() {
   const lists = data && {
     stories, hidden, tools, chosen, saved, providers: data.providers, selected: panelKey, read: opened,
     kept: saved.kept, onOpen: open, onDone: mark, onLater: putOff, onSave: toggleSave,
-    status: data.status, stale, retry: () => void update(), leftOut: data.leftOut,
+    status: data.status, stale, retry: () => void update(),
   }
 
   let content
@@ -586,8 +583,7 @@ function App() {
           linked={path === 'use' ? linkedIds(id) : null} closeLink={closeLink} />
       )
       : page === 'support' ? (
-        <Versions tools={tools} chosen={chosen} notices={state.notices} leftOut={state.leftOut}
-          status={state.status} stale={stale} retry={all.retry} />
+        <Versions tools={tools} chosen={chosen} notices={state.notices} status={state.status} stale={stale} retry={all.retry} />
       )
       : page === 'status' ? (
         <StatusPage providers={state.providers} chosen={chosen} status={state.status} stale={stale} retry={all.retry} />
@@ -641,9 +637,8 @@ function App() {
         {content}
         <footer>
           Stack Radar shows headlines and links. The articles belong to the sites that wrote them.{' '}
-          {PUBLIC && 'This public page reads only some websites, every 3 hours. '}
           This product uses the NVD API but is not endorsed or certified by the NVD.{' '}
-          <a href={`${import.meta.env.BASE_URL}licenses.txt`} target="_blank" rel="noopener">Licences and credits</a>
+          <a href="/licenses.txt" target="_blank" rel="noopener">Licences and credits</a>
         </footer>
       </main>
       <aside className={`panel ${panelKey && data ? 'show' : ''}`} aria-label="Story">
@@ -669,8 +664,4 @@ function App() {
   )
 }
 
-// GitHub Pages can't send the header that forbids frames, so the public page checks itself.
-const framed = PUBLIC && window.top !== window.self
-createRoot(document.getElementById('root')!).render(
-  framed ? <p><a href={location.href} target="_blank" rel="noopener">Open Stack Radar</a></p> : <App />,
-)
+createRoot(document.getElementById('root')!).render(<App />)

@@ -11,6 +11,7 @@ A news portal for security, AI and cloud news. You tell it which tools you use, 
 - The first page, Today, shows what to do now, this week and later, as a list and as a radar. It covers stories about your tools, open problems at your providers, support that ends soon and new patches.
 - The page updates itself, has a Refresh button and catches up after the computer wakes from sleep. It has a light and a dark theme and works on a phone.
 - Everything works with the keyboard alone, and text meets the WCAG AA contrast in both themes.
+- It can be installed as an app from the browser's menu. It needs the running portal.
 - For a security hole it shows how severe it is, how likely an attack is, if attackers already use it, and which version fixes it, from the CVE record or else from GitHub's advisory, with a link. What it doesn't know reads "unknown".
 - You can mark a thing as done, save a story, put it off until tomorrow, or copy its facts into a ticket. News has a search, `Ctrl+K` finds any story, tool or action, and every tool has its own page.
 - The last 7 days can be copied as Markdown for a notes app. Text from other sites is escaped, so it stays text.
@@ -61,24 +62,6 @@ Or put the line `WEB_PORT=9080` in a file named `.env` next to `docker-compose.y
 
 The containers don't renew themselves. After an update, run `git pull` and then `docker compose up --build -d`. The database keeps its data.
 
-## The public link
-
-A free copy on GitHub Pages that anyone can open. It is off until the owner switches it on.
-
-- A workflow reads the websites every 3 hours and publishes the pages with one file of data. There is no server.
-- It reads fewer websites than your own copy: 27 of the 64 news feeds and 2 of the 9 status pages. The others don't allow their headlines there, or their terms could not be read ([rule 70](docs/spec.md)). The page names what it leaves out.
-- It shows headline, website, date and link, never text from an article.
-- Your choice of tools stays in your browser.
-- It can be installed on a phone, from the browser's menu.
-
-To switch it on: in the repository settings, set **Pages** > **Source** to **GitHub Actions**, add the Actions variable `PUBLIC_LINK` with the value `on`, and start the workflow **Public link** once by hand. To switch it off, delete the variable and unpublish the site under **Pages**.
-
-Before switching it on, know that:
-
-- GitHub's terms keep Actions for building, testing and publishing a software project. Whether a run every 3 hours that reads news counts is not certain.
-- GitHub may start scheduled runs late or skip them, and stops them after 60 days without a change to the repository. The page then says that its news is out of date.
-- All pages under one `github.io` address share what the browser stores, so another of your pages there could read or change the choice of tools.
-
 ## How it is built
 
 | Part | Job |
@@ -128,8 +111,6 @@ Not fully proven, of the "Done means" list of version 1:
 What does not work:
 
 - The portal on EKS has no public address and no load balancer. It opens only through the tunnel, with the owner's AWS login.
-- The public link reads less than half of the news feeds, and shows no switch-offs.
-- Installed on a phone, the app still needs a connection.
 - Two sites about the same news often stay two cards. The rules are strict: two cards are better than one wrong card.
 - A tool is found only by its name in the headline or the short text. "Amazon ECS" doesn't count as AWS. Go, Rust, React, Helm and Snowflake are also normal words, so some of their news is missed.
 - Some words fool it: "Sonnet 4-bay" counts as Claude, "Maya codex" as OpenAI.
