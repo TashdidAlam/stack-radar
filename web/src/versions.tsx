@@ -1,7 +1,6 @@
 // Which of my versions are old, what is the newest, and what gets switched off?
 import { useState } from 'react'
 import type { Notice, Tool, ToolVersion } from './api'
-import type { LeftOut } from './publicPage'
 import { Out, go } from './parts'
 import { Gaps, type Freshness } from './today'
 import { count, date, list, supportClass, supportDate, supportLabel, supportRows, type SupportRow } from './words'
@@ -127,8 +126,7 @@ function SwitchedOff({ notices, chosen }: { notices: Notice[]; chosen: Map<strin
   )
 }
 
-export function Versions({ tools, chosen, notices, leftOut, ...freshness }: Props & { leftOut?: LeftOut }) {
-  const unread = leftOut?.notices ?? []
+export function Versions({ tools, chosen, notices, ...freshness }: Props) {
   return (
     <>
       <div className="head">
@@ -142,14 +140,8 @@ export function Versions({ tools, chosen, notices, leftOut, ...freshness }: Prop
       </div>
       <Gaps {...freshness} />
       {chosen.size > 0 && <Mine tools={tools} chosen={chosen} />}
-      {notices && unread.length && !notices.length
-        ? (
-          <section className="switched">
-            <div className="bar"><h2>Switched off soon</h2></div>
-            <p className="note">This public page does not read <span translate="no">{list(unread)}</span>, so it doesn't know what gets switched off. Stack Radar on your own computer does.</p>
-          </section>
-        )
-        : notices ? <SwitchedOff notices={notices} chosen={chosen} />
+      {notices
+        ? <SwitchedOff notices={notices} chosen={chosen} />
         : (
           <div className="gaps">
             <p><b>What gets switched off could not be loaded.</b></p>

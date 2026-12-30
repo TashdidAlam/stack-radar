@@ -195,11 +195,7 @@ def _remember(conn: psycopg.Connection, source: str, answer) -> None:
 def clean_up(conn: psycopg.Connection) -> None:
     """Old posts, and what belongs to feeds that are no longer read."""
     conn.execute("DELETE FROM discussions WHERE posted_at < now() - %s", [KEEP])
-    # What a website sent before it was taken off the public page goes at once.
-    tables = ["incidents", "notices"]
-    if config.public_only():
-        tables += ["items", "discussions"]
-    for table in tables:
+    for table in ("incidents", "notices"):
         conn.execute(
             f"DELETE FROM {table} WHERE source_id NOT IN (SELECT id FROM sources WHERE active)"
         )

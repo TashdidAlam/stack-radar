@@ -154,21 +154,11 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 66. Every tool has a **page** (`#/tool/<id>`): its release lines with support and newest patch (rules 24 and 58, older ones without support folded), open problems of providers that run it, and its news of the last 14 days. The tool can be added to or removed from the reader's tools there.
 67. The **week** page (`#/week`) lists the last 7 days: security holes about the reader's tools with their fixed versions and whether they are done, other news about their tools, open problems, new patches, and the saved stories. Without tools it lists the holes that attackers use and the saved stories. **Copy as Markdown** copies it, and shows what it copies. Text from outside is escaped and loses its backticks, so a notes app shows it as text and runs nothing; the only links are `http` and `https` ones.
 
-### The public link
+### Install
 
-The public link is a second way to run the portal: static files on GitHub Pages, without a server. What is published is what the owner's rules below allow, and nothing runs until the owner switches it on.
+Rules 68 to 72 were the public link, a copy of the pages on GitHub Pages. The owner had it removed on 31 December 2026; their numbers are not used again.
 
-68. A workflow (`publish.yml`) starts every 3 hours, and by hand, only on `main` and only if the repository variable `PUBLIC_LINK` is `on`. It starts PostgreSQL, puts back the data of the run before, runs `fetcher` and `matcher` once and writes one file, `data.json`. The data is carried over in the Actions cache; without it the run starts from nothing. It has two jobs. The first reads the websites and may only read the repository. The second builds the pages and publishes them; it runs nothing that read a website, and of the first job it takes only `data.json`, after a check of its form and size.
-69. `data.json` holds headlines, names of websites, dates, links, discussions and the facts about holes, tools and providers. It holds **no text from an article** and no note of a status page: snippets and notes are empty. The run ends with an error, and publishes nothing, if the file holds anything of a website that is not on the list of rule 70. What is stored of a website that left the list is deleted at the next run.
-70. The public run reads **only websites whose terms allow their headlines and links there, or say nothing against it** (read on 31 December 2026): 27 of the 64 news feeds, the status pages of GitHub and Google Cloud, both community sites, and CISA, NVD, the CVE records, EPSS, GitHub's advisories and endoflife.date. The list is `PUBLIC` in `services/common/config.py`. Before a website is added to it, its terms and its `robots.txt` are read. Left out, and the page names them:
-    - **The terms don't allow it:** AWS (Security Bulletins, What's New, News Blog, status), Microsoft (Security Blog, Azure Updates, Azure Blog, Azure DevOps Blog, Azure status), Unit 42, OpenAI (news and status), Claude status, Hugging Face, MIT Technology Review, Import AI, GitHub Blog and Changelog, HashiCorp (news and status), Docker, Grafana blog, Cloudflare (blog and status), Databricks release notes, Ubuntu security notices, Wiz and GitLab (blog and status). Some of these are a strict reading of general terms.
-    - **The terms could not be read:** BleepingComputer, SecurityWeek, Dark Reading, The Hacker News, The Register, Ars Technica, WIRED, BBC Technology, Phoronix, The Verge, Stack Overflow Blog, The New Stack, InfoQ and Latent Space.
-    - **Not clear:** The Record, whose owner's terms may apply.
-
-    Both websites that announce switch-offs are left out, so the public page shows none.
-71. The public page is a build of the same web app (`VITE_PUBLIC=1`) that reads `data.json` and calls no API. GitHub Pages sends none of the headers of our web server, so the content rules and `no-referrer` stand in the page itself, and inside a page of another site it shows only a link to itself. Its foot names the licences and credits, and says that it uses the NVD API without being endorsed by it.
-72. On the public page an old file never passes for a fresh one. The news is out of date 6 hours after the last read. A provider with no open problem is "Unknown" 4 hours after its page was read. A hole is not "Lower risk", and not "not on the list of CISA", once the CISA list is older than 48 hours. A provider whose status page is not read is "Not read here", never fine. **Refresh** only loads the newest `data.json`.
-73. The app can be **installed** on a phone or a computer: it has a manifest and icons. It does not work without a connection.
+73. The app can be **installed** as an app from the browser's menu: it has a manifest and icons. It needs the running portal.
 
 ## Acceptance criteria
 
@@ -298,12 +288,11 @@ Version 2.0 step 2 replaced the screens of version 1. The design is `docs/design
 - **6a-5** Keyboard, names for a screen reader, contrast and 390 px hold as in 2-7, in light and dark, with the new pages and the menu.
 - **6a-6** A database of step 5 gets the new table at the start, without losing data.
 
-### Step 7 of 2.0: attack test and the public link
+### Step 7 of 2.0: attack test
 
-- **7a-1** Rules 5a and 68 to 73 hold.
-- **7a-2** Attack test of the whole app: hostile feeds, discussions, CVE records, status pages, releases, links, API requests, choices stored in the browser, the Markdown export and the workflows. Nothing runs, links nowhere else, hangs a service or lets the job that reads the websites publish.
+- **7a-1** Rules 5a and 73 hold.
+- **7a-2** Attack test of the whole app: hostile feeds, discussions, CVE records, status pages, releases, links, API requests, choices stored in the browser, the Markdown export and the workflows. Nothing runs, links nowhere else or hangs a service.
 - **7a-3** A status entry with 400,000 spaces is read in under 5 seconds, and stored choices of any form break no page.
-- **7a-4** Keyboard, names for a screen reader, contrast and 390 px hold as in 2-7 on the public page, in light and dark, with real data.
 
 ### Step 8 of 2.0: the last check
 

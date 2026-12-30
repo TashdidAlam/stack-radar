@@ -17,8 +17,8 @@ PHP: CC-BY-SA-4.0, https://spdx.org/licenses/CC-BY-SA-4.0 (source: https://php.n
 Rust: CC-BY-SA-4.0, https://spdx.org/licenses/CC-BY-SA-4.0 (source: https://www.rust-lang.org)
 
 ===== News and data =====
-Headlines and links belong to the websites named beside them. Stack Radar shows no article text
-on the public page and no pictures anywhere.
+Headlines and links belong to the websites named beside them. Stack Radar shows at most 200
+characters of an article and no pictures.
 
 Facts about security holes:
 CVE records: Copyright (c) 1999-2026, The MITRE Corporation. CVE is a trademark of MITRE. MITRE

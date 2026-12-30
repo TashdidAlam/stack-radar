@@ -8,7 +8,7 @@ This file holds the decisions of the owner. If another document disagrees with i
 
 ## Where it runs
 
-Most of the time in Docker on the owner's laptop. The Helm chart keeps working and stays tested. There is no new demo on AWS in 2.0, and the security test there comes later. A free public link on GitHub Pages comes only if the owner wants it (step 7). There is no paid service and no AI model.
+Most of the time in Docker on the owner's laptop. The Helm chart keeps working and stays tested. There is no new demo on AWS in 2.0, and the security test there comes later. There is no public link. There is no paid service and no AI model.
 
 ## Pages
 
@@ -39,7 +39,6 @@ Most of the time in Docker on the owner's laptop. The Helm chart keeps working a
 | A service gets switched off | Dates from Azure Updates and the Databricks release notes |
 | Studying | All news of one tool on one page, saved stories as a reading list |
 | Friday | The week as Markdown, to paste into a notes app |
-| Showing your work | A public link that anyone can open |
 
 ## Look
 
@@ -73,8 +72,6 @@ They come in the same step as the new websites.
 | Headlines written by strangers | Code in a headline, or a fake warning in the place of a real one | Plain text only, links only to `http` and `https`, the real name of the website beside each link, and rule 4 above |
 | The week as Markdown | Some notes apps run code inside Markdown. Obsidian with Dataview does | The export takes out backticks and escapes the other Markdown signs. A test pastes hostile headlines into a test vault |
 | A link that carries your choice | It tells others which tools and versions you run | The choice stands behind the `#`, which the browser doesn't send to a server. Versions stay out of it |
-| The public page | GitHub Pages sends none of the security headers of our own web server | The content rules stand in the page itself. The page loads nothing from other websites: typeface, icons and logos are part of the app |
-| The scheduled run | The answer of a website could try to use the rights of the run | No passwords in it. One job reads the websites and can't publish, a second one only publishes the finished files |
 | Fixed versions | A wrong all-clear is worse than a false alarm | Each one names and links its source. If the record is unclear, the page says "not known" |
 | Mute and the noise rules | They could hide a real warning | Rule 5 above |
 | The refresh button | Another website that is open in your browser could press it too | Only our own page may call it. Each website is still read at most every 30 minutes, so many clicks change nothing |
@@ -219,11 +216,9 @@ https://api.github.com/advisories?cve_id=<CVE>          (second source, 60 reque
 - Read a feed at most every 30 minutes, and use what the server says about unchanged content.
 - Test data in the repo is made up, or holds headlines and links only.
 
-## The public link (step 7)
+## No public link
 
-A scheduled GitHub Actions workflow starts PostgreSQL, runs `fetcher` and `matcher` once, saves the answers of `api` as files and publishes them with the web app on GitHub Pages. Each run starts from the data of the run before. The choice of tools stays in your browser. The public page shows headline, website, date and link, no text from the articles. The run starts every 3 hours and has two jobs, so that the one that reads the websites can't publish. There the refresh button only loads the newest files.
-
-Before anything goes public: the owner says yes, and the terms of GitHub Actions and of each website are read again.
+Step 7 built a public copy of the pages on GitHub Pages. On 31 December 2026 the owner had it removed: if a public address is needed later, the owner hosts the app.
 
 ## Left out on purpose
 
@@ -240,7 +235,7 @@ Login, comments, AI summaries, email, Reddit, pictures from articles, a service 
 - [ ] One test with a screen reader
 - [ ] The news is fresh within 5 minutes after Docker starts or the laptop wakes up
 - [ ] The refresh button brings new stories without reloading the page, and an open page shows them within 2 minutes
-- [ ] Hostile headlines do nothing: not in the browser, not in the public files, not in Obsidian
+- [ ] Hostile headlines do nothing: not in the browser, not in Obsidian
 - [ ] The page loads nothing from other websites
 - [ ] No open Dependabot alert, and no secret in the files, the history or the run logs
 - [ ] The tests of the services still pass, and the Playwright tests pass on the new pages
@@ -258,10 +253,10 @@ Each step is one session, one branch and one pull request. The app works after e
 | 4 | The new websites, the rules against noise, the Community page. Attack test with hostile posts | Hacker News and more news with less rubbish |
 | 5 | Versions and Status | What to upgrade and what is down |
 | 6 | Fixed versions, ticket text, saved, later, search, `Ctrl+K`, keys, week view, a page per tool with its news, versions and incidents. Test of the export with hostile headlines | The page says what to do |
-| 7 | Attack test of the whole app. Then the public link on GitHub Pages, can be installed on the phone. Nothing goes public without the owner's OK | A link you can open anywhere |
+| 7 | Attack test of the whole app. The app can be installed. A public link was built here and removed again (31 December 2026) | An app that was attacked and fixed |
 | 8 | Check of keyboard, screen reader, contrast and speed. New pictures, README and project pages | Version 2.0 is finished |
 
 ## Open questions
 
 1. Which ready-made set of tools should be the default: AWS and Kubernetes, or Azure and Databricks? (step 3)
-2. Should there be a public link? (step 7)
+2. Should there be a public link? Answered on 31 December 2026: no.

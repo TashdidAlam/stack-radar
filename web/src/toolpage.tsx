@@ -126,7 +126,6 @@ export function ToolPage(props: Lists & Freshness & Props) {
           </>
         )}
         {!notices && <p className="note">What gets switched off could not be loaded.</p>}
-        {!!props.leftOut?.notices.length && <p className="note">This public page does not read what gets switched off.</p>}
       </section>
 
       <section className="part">
@@ -142,8 +141,7 @@ export function ToolPage(props: Lists & Freshness & Props) {
                     <div className="p-head">
                       <h3>{p.name}</h3>
                       <span className="soft">
-                        {p.left_out ? 'Not read by this public page'
-                          : current(p).length ? 'Open problem'
+                        {current(p).length ? 'Open problem'
                           : p.state === 'incident' ? 'Older problem still open'
                           : p.state === 'ok' ? 'No open problem' : 'Unknown'}
                         {p.checked_at && `, read ${when(p.checked_at)}`}

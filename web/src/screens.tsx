@@ -5,7 +5,7 @@ import { Legend, NewsRow, Out, Sources, go } from './parts'
 import { holds, storyText } from './search'
 import { storyTodo } from './todo'
 import { Gaps, missing, why, type Freshness, type Lists } from './today'
-import { TOPICS, cap, count, dayName, list, shortDay, type Filter } from './words'
+import { TOPICS, cap, count, dayName, shortDay, type Filter } from './words'
 
 export interface View {
   topic: Filter
@@ -133,13 +133,6 @@ export function News(props: Lists & Freshness & NewsProps) {
       </div>
       <Legend />
       {status && <Sources sources={status.sources.filter(s => s.kind === 'news' || s.kind === 'facts')} muted={saved.muted} onMute={onMute} />}
-      {!!props.leftOut?.news.length && (
-        <details className="fold">
-          <summary>Not read on this public page ({props.leftOut.news.length})</summary>
-          <p className="note">Their terms don't allow their headlines here, or could not be read. Stack Radar on your own computer reads them.</p>
-          <p className="note" translate="no">{list(props.leftOut.news)}.</p>
-        </details>
-      )}
     </>
   )
 }

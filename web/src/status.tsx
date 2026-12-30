@@ -1,7 +1,6 @@
 // Is it me or the cloud? Open problems and planned work of the providers, from their status pages.
 import type { Incident, Provider } from './api'
 import { Icon, Out } from './parts'
-import { PUBLIC } from './publicPage'
 import { outageSince, type Shape } from './todo'
 import { type Freshness } from './today'
 import { current, mineProviders, when } from './words'
@@ -9,14 +8,12 @@ import { current, mineProviders, when } from './words'
 /** A word and a shape, so that a state never depends on colour alone. */
 function stateOf(p: Provider): [string, Shape | undefined, string] {
   if (p.state === 'incident') return current(p).length ? ['Open problem', 'high', 'l2'] : ['Older problem still open', 'high', 'l2']
-  if (p.left_out) return ['Not read here', 'unknown', 'l3']
   if (p.state === 'unknown') return ['Unknown', 'unknown', 'l3']
   return ['No open problem', undefined, 'l4']
 }
 
 const checked = (p: Provider) =>
-  p.left_out ? 'Open its status page to see'
-  : !p.checked_at ? 'Not read yet'
+  !p.checked_at ? 'Not read yet'
   : p.current ? `Checked ${when(p.checked_at)}`
   : `The last read failed or is old. Last good read ${when(p.checked_at)}`
 
@@ -79,12 +76,7 @@ export function StatusPage({ providers, chosen, stale, retry }: Props) {
     <>
       <div className="head">
         <h1 tabIndex={-1}>Is it me or the cloud?</h1>
-        <p>
-          What the status pages of the providers say.{' '}
-          {PUBLIC
-            ? "This public page reads some of them, every 3 hours. If something is down now, look at the provider's own page."
-            : 'They are read about every hour, and Refresh reads them again.'}
-        </p>
+        <p>What the status pages of the providers say. They are read about every hour, and Refresh reads them again.</p>
       </div>
       {(providers === null || stale !== null) && (
         <div className="gaps">
