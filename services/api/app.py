@@ -118,7 +118,7 @@ def cve_objects(conn, cves: list[str]) -> dict[str, dict]:
 
 POSTS = """SELECT source_id, post_id, headline, url, talk_url, points, comments, posted_at
            FROM discussions WHERE posted_at >= now() - interval '14 days'
-           ORDER BY points DESC, source_id, post_id"""
+           ORDER BY points DESC NULLS LAST, source_id, post_id"""
 
 
 def discussion(post: dict, names: dict) -> dict:
@@ -244,7 +244,8 @@ def list_community():
                 "posted_at": stamp(min(p["posted_at"] for p in group)),
                 "points": first["points"],
                 "popular": any(
-                    p["points"] >= noise.POPULAR.get(p["source_id"], 100) for p in group
+                    p["points"] is None or p["points"] >= noise.POPULAR.get(p["source_id"], 100)
+                    for p in group
                 ),
                 "tools": sorted(named),
                 "discussions": [discussion(p, names) for p in group],

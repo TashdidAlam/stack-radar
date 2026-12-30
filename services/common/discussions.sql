@@ -10,8 +10,9 @@ CREATE TABLE discussions (
     -- The article that is discussed. Null for a post that is only text.
     url           text,
     talk_url      text NOT NULL,
-    points        integer NOT NULL,
-    comments      integer NOT NULL,
+    -- Both null for a site that is read by its feed, which gives neither.
+    points        integer,
+    comments      integer,
     posted_at     timestamptz NOT NULL,
     first_seen_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (source_id, post_id)

@@ -86,7 +86,7 @@ def read_feed(feed: dict, tools: list[Tool]) -> None:
         claim = conn.execute(
             """UPDATE sources SET not_before = now() + %s
                WHERE id = %s AND not_before <= now() RETURNING etag, last_modified""",
-            [MIN_GAP, feed["id"]],
+            [max(MIN_GAP, timedelta(minutes=feed.get("every", 0))), feed["id"]],
         ).fetchone()
         if claim is None:
             log.info("%s: not due yet", feed["id"])

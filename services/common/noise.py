@@ -23,8 +23,8 @@ ADVERT_SNIPPET = re.compile(
     r"^\W{0,3}(sponsored|partner content|advertorial|paid post)\b", re.IGNORECASE
 )
 
-# A community post shows up from this many points, or if it names one of the reader's tools.
-POPULAR = {"hackernews": 100, "lobsters": 25}
+# Points a post needs, or it names one of the reader's tools. A site without points needs none.
+POPULAR = {"hackernews": 100}
 
 
 def is_advert(headline: str, url: str, snippet: str, names_cve: bool) -> bool:

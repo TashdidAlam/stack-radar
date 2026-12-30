@@ -58,12 +58,12 @@ test('hostile posts are text, run nothing and link nowhere else', async ({ page,
 })
 
 test('a discussion hangs under its story, in the list and in the panel', async ({ page, api }) => {
-  const one = story('A release is out', 'news', [], { discussions: [talk(5, 321), talk(6, 30, 'lobsters')] })
+  const one = story('A release is out', 'news', [], { discussions: [talk(5, 321), { ...talk(6, 0, 'lobsters'), points: null, comments: null }] })
   api.answers.stories = [one]
   await page.goto('/#/news')
   const row = page.locator(`[data-key="${one.id}"]`)
   await expect(row.getByRole('link', { name: /Hacker News: 321 points/ })).toBeVisible()
-  await expect(row.getByRole('link', { name: /Lobsters: 30 points/ })).toBeVisible()
+  await expect(row.getByRole('link', { name: /Lobsters: talk/ })).toBeVisible()
   await row.locator('.open').click()
   await expect(page.locator('.panel').getByRole('heading', { name: 'Discussions' })).toBeVisible()
 })

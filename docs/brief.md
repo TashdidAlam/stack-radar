@@ -130,7 +130,7 @@ https://hacker-news.firebaseio.com/v0/topstories.json   (one story: /v0/item/<id
 https://hn.algolia.com/api/v1/search_by_date?tags=story&hitsPerPage=200&numericFilters=points%3E50,created_at_i%3E<time>
                                                         (all stories over 50 points since <time>)
 https://hn.algolia.com/api/v1/search?query=<article address>&restrictSearchableAttributes=url&tags=story
-https://lobste.rs/hottest.json
+https://lobste.rs/rss
 SECURITY
 https://feeds.feedburner.com/TheHackersNews
 https://isc.sans.edu/rssfeed_full.xml

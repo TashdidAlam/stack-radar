@@ -84,7 +84,7 @@ export function Community(props: Props) {
                       <span className="do">
                         <span className="link"><Out url={post.url}>{post.headline}</Out></span>
                         <span className="why">
-                          {own.length ? `You use ${list(own)}` : `${count(post.points, 'point')}`}
+                          {own.length ? `You use ${list(own)}` : post.points === null ? 'On the front page' : count(post.points, 'point')}
                         </span>
                       </span>
                       <span className="src">{article ? host(post.url) : 'Text post'}</span>

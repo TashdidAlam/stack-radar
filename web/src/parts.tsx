@@ -70,13 +70,14 @@ export function TodoRow({ todo, selected, onOpen, onDone }: Pick & { todo: Todo 
   )
 }
 
-/** The talks about a story or an article, each with its points. */
+/** The talks about a story or an article. A site that is read by its feed gives no numbers. */
 export const Discussions = ({ of }: { of: Discussion[] }) => (
   <ul className="talks">
     {of.map(d => (
       <li key={d.url}>
         <Out url={d.url}>
-          {d.source_name}: {count(d.points, 'point')}, {count(d.comments, 'comment')}
+          {d.source_name}: {d.points === null || d.comments === null
+            ? 'talk' : `${count(d.points, 'point')}, ${count(d.comments, 'comment')}`}
         </Out>
       </li>
     ))}

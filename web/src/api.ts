@@ -23,8 +23,8 @@ export interface Discussion {
   source_id: string
   source_name: string
   url: string
-  points: number
-  comments: number
+  points: number | null
+  comments: number | null
 }
 export interface Post {
   id: string
@@ -32,7 +32,7 @@ export interface Post {
   url: string
   story_id: string | null
   posted_at: string
-  points: number
+  points: number | null
   popular: boolean
   tools: string[]
   discussions: Discussion[]

@@ -2,6 +2,8 @@
 
 import json
 from datetime import UTC, datetime, timedelta
+from email.utils import format_datetime
+from xml.sax.saxutils import escape
 
 import pytest
 
@@ -26,16 +28,17 @@ def hit(number, title, url="https://news.example/a", points=200, **extra):
     }
 
 
-def crab(number, title, url="https://news.example/a", score=30, **extra):
-    return {
-        "short_id": number,
-        "title": title,
-        "url": url,
-        "score": score,
-        "comment_count": 1,
-        "created_at": (NOW - timedelta(hours=2)).isoformat(),
-        **extra,
-    }
+def crab(number, title, url="https://news.example/a", talk=None):
+    talk = talk or f"https://lobste.rs/s/{number}"
+    return (
+        f"<item><title>{escape(title)}</title><link>{escape(url or talk)}</link>"
+        f"<guid>{escape(talk)}</guid><pubDate>{format_datetime(NOW - timedelta(hours=2))}</pubDate>"
+        f"<comments>https://evil.example/</comments></item>"
+    )
+
+
+def lobsters(*items) -> bytes:
+    return f"<rss version='2.0'><channel>{''.join(items)}</channel></rss>".encode()
 
 
 def hn(*hits) -> bytes:
@@ -85,18 +88,41 @@ def test_a_huge_title_is_cut_and_a_post_without_a_link_is_a_text_post():
     assert len(post.headline) <= 300 and post.url is None
 
 
-def test_lobsters_builds_the_talk_link_itself():
-    [post] = community.parse(
-        json.dumps([crab("abc123", "A talk", comments_url="https://evil.example/")]).encode(),
+def test_the_lobsters_feed_gives_posts_without_numbers():
+    link, text_post = community.parse(
+        lobsters(crab("abc123", "A <b>talk</b>"), crab("def456", "Ask: what now?", url=None)),
         "lobsters",
     )
-    assert post.talk_url == "https://lobste.rs/s/abc123"
-    assert (
-        community.parse(json.dumps([crab("A/../b", "x"), crab("ok1", "y")]).encode(), "lobsters")[
-            0
-        ].id
-        == "ok1"
-    )
+    assert (link.id, link.url, link.talk_url) == (
+        "abc123", "https://news.example/a", "https://lobste.rs/s/abc123",
+    )  # fmt: skip
+    assert link.points is None and link.comments is None
+    assert text_post.url is None
+
+
+def test_a_wrong_item_of_the_feed_is_left_out():
+    bad = [
+        crab("x", "t", talk="https://evil.example/s/x"),
+        crab("A/../b", "t"),
+        crab("ok9", ""),
+        "<item><title>no date</title><guid>https://lobste.rs/s/zz</guid></item>",
+    ]
+    [post] = community.parse(lobsters(*bad, crab("ok1", "Fine", url="javascript:x()")), "lobsters")
+    assert (post.id, post.url) == ("ok1", None)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"<html/>",
+        b"nonsense",
+        b'<!DOCTYPE r [<!ENTITY a "aaaa">]><rss><channel>&a;</channel></rss>',
+    ],
+)
+def test_a_wrong_feed_fails_the_source(body):
+    with pytest.raises(Failure) as failure:
+        community.parse(body, "lobsters")
+    assert failure.value.reason == "unreadable"
 
 
 @pytest.mark.parametrize(
@@ -159,6 +185,25 @@ def test_posts_are_read_stored_and_updated(database, sources, feed_server, known
     conn.execute("UPDATE sources SET not_before = 'epoch'")
     run_once(known_tools)
     assert conn.execute("SELECT points FROM discussions").fetchone()["points"] == 500
+
+
+def test_lobsters_is_read_at_most_every_two_hours(
+    database, sources, feed_server, known_tools, conn
+):
+    community_sources(sources, feed_server, hn(hit(1, "x")), lobsters(crab("aaa", "A talk")))
+    sources["community"][1]["every"] = 120
+    sources.save()
+    run_once(known_tools)
+    wait = {
+        r["id"]: r["minutes"]
+        for r in conn.execute(
+            "SELECT id, extract(epoch FROM not_before - now()) / 60 AS minutes FROM sources"
+            " WHERE kind = 'community'"
+        )
+    }
+    assert 29 < wait["hackernews"] <= 30 and 119 < wait["lobsters"] <= 120
+    row = conn.execute("SELECT * FROM discussions WHERE source_id = 'lobsters'").fetchone()
+    assert (row["points"], row["comments"]) == (None, None)
 
 
 @pytest.mark.parametrize(
@@ -227,14 +272,14 @@ def test_two_sites_about_one_article_are_one_post_with_two_discussions(
     community_sources(
         sources, feed_server,
         hn(hit(1, "Rust is fast", "https://example.org/r?a=1", points=30)),
-        json.dumps([crab("aaa", "Rust is fast", "http://www.example.org/r/?a=1")]).encode(),
+        lobsters(crab("aaa", "Rust is fast", "http://www.example.org/r/?a=1")),
     )  # fmt: skip
     sources.feeds()
     sources.save()
     run_once(known_tools)
     [post] = client.get("/api/community").json()["posts"]
     assert [d["source_id"] for d in post["discussions"]] == ["hackernews", "lobsters"]
-    assert post["popular"] is True  # 30 points are enough on Lobsters, not on Hacker News
+    assert post["popular"] is True  # the front page of Lobsters is enough
     assert post["id"] == "hackernews:1"
 
 

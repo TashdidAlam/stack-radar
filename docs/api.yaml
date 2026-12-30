@@ -364,10 +364,11 @@ components:
           pattern: '^https://(news\.ycombinator\.com/item\?id=[0-9]+|lobste\.rs/s/[a-z0-9]+)$'
           description: The talk at the community site.
         points:
-          type: integer
+          type: [integer, 'null']
           minimum: 0
+          description: Null for Lobsters, whose feed gives no numbers.
         comments:
-          type: integer
+          type: [integer, 'null']
           minimum: 0
 
     PostList:
@@ -404,12 +405,13 @@ components:
           type: string
           format: date-time
         points:
-          type: integer
+          type: [integer, 'null']
           minimum: 0
+          description: Of the first discussion. Null for Lobsters.
         popular:
           type: boolean
           description: >-
-            Enough points to be shown to everyone: 100 on Hacker News, 25 on
+            Shown to everyone: 100 points on Hacker News, or on the front page of
             Lobsters. Else it is shown only if it names one of the reader's tools.
         tools:
           type: array
