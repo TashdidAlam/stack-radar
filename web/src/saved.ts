@@ -10,6 +10,8 @@ export interface Saved {
   tools: Record<string, string>
   /** Story ID to what the story was when it was marked as done. */
   done: Record<string, Mark>
+  /** "tool:version" to the support state when it was marked as done. */
+  due: Record<string, string>
 }
 
 /** From most to least urgent. */
@@ -27,11 +29,12 @@ function parse(text: string | null): Saved {
   } catch {
     raw = {}
   }
-  const { tools, done } = isRecord(raw) ? raw : ({} as Record<string, unknown>)
+  const { tools, done, due } = isRecord(raw) ? raw : ({} as Record<string, unknown>)
+  const texts = (x: unknown) =>
+    Object.fromEntries(Object.entries(isRecord(x) ? x : {}).filter((e): e is [string, string] => typeof e[1] === 'string'))
   return {
-    tools: Object.fromEntries(
-      Object.entries(isRecord(tools) ? tools : {}).filter((e): e is [string, string] => typeof e[1] === 'string'),
-    ),
+    tools: texts(tools),
+    due: texts(due),
     done: Object.fromEntries(
       Object.entries(isRecord(done) ? done : {}).filter((e): e is [string, Mark] => {
         const mark = e[1]
@@ -42,7 +45,7 @@ function parse(text: string | null): Saved {
 }
 
 let refused = false
-let memory: Saved = { tools: {}, done: {} }
+let memory: Saved = { tools: {}, done: {}, due: {} }
 try {
   memory = parse(localStorage.getItem(KEY))
   localStorage.setItem(`${KEY}-test`, '')
@@ -104,4 +107,50 @@ export function prune(saved: Saved, stories: Story[]): Saved {
     return story && isDone(story, mark)
   })
   return kept.length === marks.length ? saved : { ...saved, done: Object.fromEntries(kept) }
+}
+
+// The look, and when the reader was here last. Both are only for this browser.
+
+export interface Look {
+  /** Not set: the page follows the system. */
+  theme?: 'light' | 'dark'
+  dense?: boolean
+}
+
+const stored = (key: string): Record<string, unknown> => {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(key) ?? '{}')
+    return isRecord(value) ? value : {}
+  } catch {
+    return {}
+  }
+}
+const store = (key: string, value: unknown) => {
+  try {
+    localStorage.setItem(key, JSON.stringify(value))
+  } catch {
+    // The browser refuses. The page says so for the choice of tools.
+  }
+}
+
+export function readLook(): Look {
+  const { theme, dense } = stored(`${KEY}-look`)
+  return { theme: theme === 'light' || theme === 'dark' ? theme : undefined, dense: dense === true }
+}
+export const writeLook = (look: Look) => store(`${KEY}-look`, look)
+
+/** A pause this long ends a visit. */
+const PAUSE = 30 * 60_000
+const DAY = 24 * 3600_000
+
+/** Since when a story counts as new. Call it at every load: it also notes that the reader is here. */
+export function visit(now = Date.now()): { since: number; first: boolean } {
+  const { seen, since, first } = stored(`${KEY}-visit`)
+  const last = typeof seen === 'number' ? seen : undefined
+  const result =
+    last === undefined ? { since: now - DAY, first: true }
+    : now - last > PAUSE || typeof since !== 'number' ? { since: last, first: false }
+    : { since, first: first === true }
+  store(`${KEY}-visit`, { ...result, seen: now })
+  return result
 }

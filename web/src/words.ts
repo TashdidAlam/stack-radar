@@ -18,7 +18,7 @@ const CLOCK = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-dig
 
 /** A day such as "2027-01-18", shown as that day in every time zone. */
 export const date = (day: string) => DATE.format(new Date(day + 'T00:00'))
-const clock = (t: string) => CLOCK.format(new Date(t))
+export const clock = (t: string) => CLOCK.format(new Date(t))
 export const dayName = (t: string) => {
   const midnight = (d: Date) => d.setHours(0, 0, 0, 0)
   const back = Math.round((midnight(new Date()) - midnight(new Date(t))) / 864e5)
@@ -127,110 +127,18 @@ export function gaps(status: Status | null): string[] {
   return out
 }
 
-// The sentence at the top of the news
+// Short forms for the rows and the top bar
 
-export interface Answer {
-  cls: '' | 'l1' | 'l2' | 'l3'
-  title: string
-  text: string
-  /** Show what was not checked inside the answer itself. */
-  reasons?: boolean
-  choose?: boolean
-}
+const SHORT = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' })
+const LONG = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
+export const shortDay = (day: string) => SHORT.format(new Date(day.length === 10 ? day + 'T00:00' : day))
+export const today = () => LONG.format(new Date()).replace(',', '')
+/** The time of a story in a row: the clock for today, else the day. */
+export const rowTime = (s: Story) => (dayName(s.latest_at) === 'today' ? clock(s.latest_at) : shortDay(s.latest_at))
 
-export function answer(input: {
-  chosen: Map<string, string>
-  tools: Map<string, Tool>
-  status: Status | null
-  /** Stories about the reader's tools that are not done, most urgent first. */
-  open: Story[]
-  done: number
-}): Answer {
-  const { chosen, tools, status, open, done } = input
-  const missing = gaps(status).length > 0
-  const due = supportRows(chosen, tools).filter(isDue)
-  const supportText = list(due.map(r => `${r.name} ${r.version}`))
-  const supportLine = due.length ? `Support has ended or ends soon: ${supportText}.` : ''
-  const text = (...parts: string[]) => parts.filter(Boolean).join(' ')
-  const at = (n: number) => open.filter(s => level(s) === n)
-  const names = (stories: Story[]) => {
-    const all = [...new Set(stories.flatMap(s => s.tools.filter(t => chosen.has(t))))].map(id => tools.get(id)!.name)
-    return all.length > 3 ? `${all.slice(0, 2).join(', ')} and ${all.length - 2} more` : list(all)
-  }
-  const others = (n: number) =>
-    open.length - n ? `${count(open.length - n, 'more story', 'more stories')} about your tools below.` : ''
-
-  if (!chosen.size) {
-    return { cls: '', title: 'Choose your tools to see what affects you', text: 'Until then, this page only shows the latest news.', choose: true }
-  }
-  const [exploited, high, unknown] = [at(0), at(1), at(2)]
-  // Rule 31: we only know that a story is linked to the tool, not that the hole is in it.
-  if (exploited.length) {
-    const one = exploited.length === 1
-    return {
-      cls: 'l1',
-      title: one
-        ? `Act today: a story linked to ${names(exploited)} also names a hole that attackers use`
-        : `Act today: stories linked to ${names(exploited)} also name holes that attackers use`,
-      text: text(
-        one
-          ? 'Read the story to see if you are affected. The hole may be in another product, or not in your version.'
-          : 'Read the stories to see if you are affected. The holes may be in other products, or not in your version.',
-        others(exploited.length),
-        supportLine,
-      ),
-    }
-  }
-  if (high.length) {
-    const unsure = high.some(s => s.cves.some(c => c.exploited === 'unknown'))
-    const one = high.length === 1
-    const attacked = unsure
-      ? `It is unknown if attackers already use ${one ? 'it' : 'them'}.`
-      : `${one ? 'It is' : 'They are'} not on the list of known attacks of CISA.`
-    return {
-      cls: 'l2',
-      title: one
-        ? `Check today: a story linked to ${names(high)} also names a high-risk hole`
-        : `Check today: stories linked to ${names(high)} also name high-risk holes`,
-      text: text(attacked, others(high.length), supportLine),
-    }
-  }
-  if (unknown.length) {
-    return {
-      cls: 'l3',
-      // Security news without a CVE is of this level too, so no hole is claimed.
-      title:
-        unknown.length === 1
-          ? `Have a look: a story is linked to ${names(unknown)}, and its urgency is unknown`
-          : `Have a look: stories are linked to ${names(unknown)}, and their urgency is unknown`,
-      text: text("Facts are missing. That doesn't mean it is harmless.", others(unknown.length), supportLine),
-    }
-  }
-  if (open.length) {
-    return {
-      cls: missing ? 'l3' : '',
-      title: missing ? 'Nothing urgent found so far, but not everything was checked' : 'Nothing urgent today',
-      text: text(`${count(open.length, 'story', 'stories')} about your tools below.`, supportLine),
-    }
-  }
-  if (done) {
-    return {
-      cls: missing ? 'l3' : due.length ? 'l2' : '',
-      title: missing
-        ? 'All stories found for your tools are done, but not everything was checked'
-        : 'All stories about your tools are done',
-      text: supportLine,
-      reasons: missing,
-    }
-  }
-  if (missing) {
-    return { cls: 'l3', title: 'Nothing found for your tools so far, but not everything was checked', text: supportLine, reasons: true }
-  }
-  if (due.length) return { cls: 'l2', title: `No news affects your tools, but check the support of ${supportText}`, text: '' }
-  const feeds = status!.sources.filter(s => s.kind === 'news').length
-  return {
-    cls: '',
-    title: 'Nothing affects your tools',
-    text: `All ${feeds} news sources were read` + (status!.last_update_at ? `, the last one ${when(status!.last_update_at)}.` : '.'),
-  }
+export function readAt(status: Status): string {
+  if (!status.last_update_at) return 'Not read yet'
+  const minutes = Math.floor((Date.now() - Date.parse(status.last_update_at)) / 60_000)
+  const ago = minutes < 1 ? 'just now' : minutes < 60 ? `${count(minutes, 'minute')} ago` : when(status.last_update_at)
+  return `${status.out_of_date ? 'Out of date. ' : ''}Read ${ago}`
 }

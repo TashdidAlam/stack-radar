@@ -103,6 +103,7 @@ export interface Answers {
   status: Status | number
   stories: Story[] | number
   tools: Tool[] | number
+  refresh?: number | { due: number }
 }
 
 /** The policy of the web server, so that every test of the preview server runs under it. */
@@ -136,7 +137,12 @@ async function serve(context: BrowserContext): Promise<Api> {
   context.on('request', request => api.requests.push(request))
   await context.route('**/*', async route => {
     const { pathname } = new URL(route.request().url())
-    if (pathname.startsWith('/api/')) {
+    if (pathname === '/api/refresh') {
+      const answer = api.answers.refresh ?? { due: 0 }
+      await (typeof answer === 'number'
+        ? route.fulfill({ status: answer, json: { error: { code: 'unavailable', message: 'Not now.' } } })
+        : route.fulfill({ status: 202, json: { at: new Date().toISOString(), ...answer } }))
+    } else if (pathname.startsWith('/api/')) {
       if (pathname === '/api/sources') await held
       const key = ({ '/api/sources': 'status', '/api/stories': 'stories', '/api/tools': 'tools' } as const)[pathname as '/api/sources']
       const answer = key ? api.answers[key] : 404
@@ -177,5 +183,5 @@ export const choose = (context: BrowserContext, tools: Record<string, string>) =
   context.addInitScript(tools => {
     // A new tab is blank at first and has no storage.
     if (location.protocol === 'about:') return
-    if (!localStorage.getItem('stack-radar')) localStorage.setItem('stack-radar', JSON.stringify({ tools, done: {} }))
+    if (!localStorage.getItem('stack-radar')) localStorage.setItem('stack-radar', JSON.stringify({ tools, done: {}, due: {} }))
   }, tools)

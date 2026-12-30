@@ -67,7 +67,7 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 | 4 | `lower` | all three facts are known, none fits above | Lower risk |
 | 5 | `news` | no CVE and not a security story | (no label) |
 
-22. "Affects you" is ordered by level, then newest first. Stories of the levels 1 to 4 are always all shown. Of the level `news` only the first 5 are shown, and a button shows the rest. The news list is ordered newest first.
+22. **Today** lists the things to do in three groups. **Now**: stories about the reader's tools at the levels `exploited` and `high`, and support that has ended or ends today. **This week**: the level `unknown`, and support that ends in 7 days or less. **Later**: the level `lower`, and support that ends later but within the 90 days of rule 24. In a group, security holes come first, by level and then newest first, then support dates. All of them are shown. Stories of the level `news` are not things to do. The news list is ordered newest first.
 23. When a fact changes, the level of the story changes with it, without a new item.
 
 ### Support dates
@@ -85,19 +85,28 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 
 ### Sources
 
-26. `fetcher` runs once at the start and then every hour. With `docker compose` it keeps running and does this itself. On Kubernetes a schedule starts it, and it does one run and ends. Two reads of the same feed are at least 30 minutes apart, also after a restart or a failure, or if two runs overlap; a feed that is not due is left out of the run. It sends back `ETag` and `Last-Modified`; "not changed" is a success.
+26. `fetcher` runs once at the start and then every hour. With `docker compose` it keeps running and does this itself: it also runs when the page asks for a refresh (rule 38), about a minute after the computer wakes from sleep, and a minute after a run that failed as a whole. On Kubernetes a schedule starts it, it does one run and ends, and nobody listens for a refresh. Two reads of the same feed are at least 30 minutes apart, also after a restart, a failure or a refresh, or if two runs overlap; a feed that is not due is left out of the run. It sends back `ETag` and `Last-Modified`; "not changed" is a success.
 27. A source has failed if it can't be reached, answers with an error, takes over 30 seconds, sends over 10 MB, redirects more than 3 times or to a private network address, can't be read as what it should be, or is a feed without entries. The reason is logged and shown. Its old stories stay, and all other sources go on.
 28. The addresses come from the list in the brief. A deployment can replace them in its configuration, for tests with a local feed server. A request to the portal can't.
 29. An item is **pending** from the moment it is stored or corrected until `matcher` is done with it. Missing facts don't keep it pending. An item that `matcher` can't handle is logged with its source and link, stays pending and doesn't block the others. Once its time is more than 14 days ago it no longer counts as pending, because its story would not be shown anyway. A source is `ok` only once its new items are stored. The news is out of date if no feed was read successfully in the last 3 hours, or if an item has been pending for more than 1 hour.
 
 ### Reader
 
-30. The chosen tools and versions, and which stories are done, stay in the browser. No request carries them. The web app loads all stories of the last 14 days in one answer and picks out the reader's own.
-31. "Affects you" stands above the news list. The topic filter changes only the news list, so it can't hide something urgent. The sentence at the top says no more than we know: a story is linked to the reader's tool (rule 7) and, for `exploited` and `high`, also names such a security hole. It never says that the hole is in that tool.
-32. "Nothing affects your tools" is never said alone if a news source failed or was not read yet, an item is pending, or the news is out of date. The page says which of these it is in the same place, for example "12 new items are still being checked".
-33. A story in "Affects you" can be marked as **done**, and the mark can be taken back. A done story moves to a closed group "Done" at the end of "Affects you", with the number of stories in it. It doesn't count for the sentence at the top of the page. It stays in the news list, marked as done.
+30. The chosen tools and versions, what is done, the theme, the row height and the time of the last visit stay in the browser. No request carries them. The web app loads all stories of the last 14 days in one answer and picks out the reader's own.
+31. The topic filter is only on the News page, so it can't hide something urgent. The sentence at the top of Today says no more than we know: a story is linked to the reader's tool (rule 7) and, for `exploited` and `high`, also names such a security hole. It never says that the hole is in that tool.
+32. "Nothing affects your tools" is never said alone if a news source failed or was not read yet, an item is pending, the news is out of date, or the last update of the page failed. The page says which of these it is in the same place, for example "12 new items are still being checked".
+33. A story about the reader's tools and a support date that is due can be marked as **done**, and the mark can be taken back. What is done moves to a closed group "Done" at the end of the list on Today, with the number in it. It doesn't count for the sentence at the top and has no dot on the radar. A done story stays in the news list, marked as done. A done support date comes back when its state changes, such as from `ends_soon` to `ended`.
 34. A done story comes back by itself if its level is more urgent than when it was marked, or if it names a CVE that it didn't name then. A new article alone doesn't bring it back. A mark is deleted once the story is missing from a successful answer of `/api/stories`.
 35. If all stories that affect the reader are done, the page says that, not "Nothing affects your tools". Rule 32 holds here too.
+
+### Today page, updates and keys
+
+36. Today also shows the stories that are **new since the last visit**: none of their items was seen before it. A visit ends after a pause of 30 minutes. On the first visit it is the last 24 hours.
+37. An open page asks for news every minute while it is visible, and when the reader comes back to it and the last try is at least a minute old. If the reader has scrolled down, new stories wait: the list stays where it is, and a line at the top says how many are new, and how many of them are about their tools.
+38. **Refresh** sends `POST /api/refresh`, which only tells `fetcher` to run. It needs the header `X-Stack-Radar: refresh`, which another website can't send, so only the portal's own page can call it. Rule 26 still holds. The page says how many stories are new, or why there are none.
+39. The radar has four sectors: security holes, end of support, new versions and outages. The last two read "not checked yet", as their data does not exist. The three rings are the groups of rule 22. Each dot stands for one thing to do, has the shape of its level and opens it. The list holds everything the radar shows.
+40. Keys: `j` and `k` go to the next and the previous row, `o` opens the original article, `e` marks as done, `r` refreshes, `Esc` closes the story panel. They do nothing while the reader types or holds Ctrl, Alt or the Windows key.
+41. The page follows the light or dark theme of the system until the reader chooses one, and also when the system changes while it is open.
 
 ## Acceptance criteria
 
@@ -105,20 +114,23 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 
 ### Step 2: Screens
 
-- **2-1** `docs/design/prototype.html` opens from disk without a build step and without a network request. It shows four screens: news, tool picker, one story with its sources, support dates.
-- **2-2** The news screen starts with what affects the reader's tools, most urgent first, then the news list with the filter security, AI, cloud. (R1, R3)
+Version 2.0 step 2 replaced the screens of version 1. The design is `docs/design/today.html`.
+
+- **2-1** The pages follow the design file. Its font is served by the portal itself, and no page asks another site for anything.
+- **2-2** Today shows the things to do by rule 22 beside the radar, and below them what is new (rule 36). The other pages are News, Versions and My stack. (R1, R3)
 - **2-3** All five levels of rule 21 are shown and can be told apart in a greyscale picture. "Unknown" can't be mistaken for "Lower risk". (D5)
-- **2-4** A story card shows severity, likelihood, "attackers use it", its sources with links, and the time. One example has all three facts unknown, one has no date. (R4, R5)
-- **2-5** The support screen shows all four states of rule 24. (R6)
+- **2-4** A story opens in a panel over the radar, on a phone from the bottom. It shows severity, likelihood, "attackers use it", its sources with links, and the time. (R4, R5)
+- **2-5** The Versions page shows all four states of rule 24. (R6)
 - **2-6** These states are shown: no tools chosen, nothing affects you, a source failed, a source not read yet, items still being checked, news out of date, loading, an error.
-- **2-7** Everything can be reached and used with the keyboard, with a visible focus. Text has a contrast of at least 4.5:1 in light and dark. At 375 px and 1280 px nothing is cut off and the page doesn't scroll sideways.
-- **2-8** Colours, font sizes and spacing are CSS variables at the top of the file. All example data is made up.
+- **2-7** Everything can be reached and used with the keyboard, with a visible focus. Controls and rows have a name and a role for a screen reader. Text has a contrast of at least 4.5:1 in light and dark. At 375 px, 390 px and 1280 px nothing is cut off, the page doesn't scroll sideways and no two labels on the radar overlap. With reduced motion set, nothing moves.
+- **2-8** Colours, font sizes and spacing are CSS variables at the top of `web/src/style.css`. The pages show only real data.
+- **2-9** Refresh, the self-updating page and a run after sleep mode work by rules 26, 37 and 38.
 
 ### Step 3a: Backend
 
 - **3a-1** On a fresh clone, `docker compose up --build` starts the database, `fetcher`, `matcher` and `api` without another command or file. `/api/stories`, asked from inside the `api` container, holds real stories at most 5 minutes after the containers run. (D1)
 - **3a-2** The answers of `api` match `docs/api.yaml` for every endpoint, the error answers included. A test compares them.
-- **3a-3** `POST`, `PUT`, `PATCH` and `DELETE` on every path get 405 or 404 and change nothing. The database user of `api` can't write.
+- **3a-3** `POST`, `PUT`, `PATCH` and `DELETE` on every path get 405 or 404 and change nothing. The one exception is `POST /api/refresh` with its header, which only sends a signal; without the header it gets 403. The database user of `api` can't write.
 - **3a-4** The same feed read twice leaves the number of items and stories unchanged.
 - **3a-5** A corrected headline: the story shows the new headline and the new tools, there is still one item, and its first-seen time is unchanged.
 - **3a-6** An item without a date, with a broken date, and one dated tomorrow each appear once with `published_at: null`. A second read doesn't make them newer.
@@ -145,20 +157,20 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 - **3b-1** The news list can be filtered by security, AI and cloud. A click on a headline opens the original site in a new tab. (R1)
 - **3b-2** Tools can be chosen and removed, with a version where the tool has versions. The choice is there after a reload, and a change shows in a second open tab. (R2)
 - **3b-3** While choosing tools and reading all pages, no request holds a tool ID, a tool name, a version or a done mark in its address, headers or body. A test checks all requests. (R2)
-- **3b-4** "Affects you" holds exactly the stories of the chosen tools, ordered and shortened by rule 22. With 60 stories of the level `news` and 3 urgent ones, it shows the 3 and 5 of the 60 until the button is used. The news list shows 50 stories, and a button shows 50 more. With 10,000 stories the page still reacts to a click within 1 second. (R3, D2)
+- **3b-4** Today holds exactly the things to do for the chosen tools, grouped and ordered by rule 22. With 60 stories of the level `news` and 3 urgent ones, the list of things to do holds the 3. The news list shows 50 stories, and a button shows 50 more. With 10,000 stories the page still reacts to a click within 1 second. (R3, D2)
 - **3b-5** A story with a CVE shows severity, likelihood in percent, and if attackers use it. Every missing value reads "unknown". (R4, D5)
 - **3b-6** One card per story, with every source by name and a link to each article. (R5)
-- **3b-7** The support page lists the chosen versions by rules 24 and 25. `ended` and `ends_soon` also show on the news page. A tool with versions but none chosen asks for one. (R6)
+- **3b-7** The Versions page lists the chosen versions by rules 24 and 25. `ended` and `ends_soon` also show on Today. A tool with versions but none chosen asks for one. (R6)
 - **3b-8** `<script>`, `<img onerror>` and `&lt;b&gt;` in a headline or snippet are shown as text, and nothing runs. A link that is not `http` or `https` can't be clicked. The page sends a content security policy that forbids inline scripts and scripts from other sites. (D6)
 - **3b-9** The time of the last update is always visible. Rule 32 holds, with one test each for: a failed source, a source not read yet, pending items (`matcher` stopped), news out of date, and `/api/sources` not answering. In none of them "Nothing affects your tools" stands alone.
 - **3b-10** The states of 2-6 all appear. If the API fails, the page shows an error with a button to try again, and doesn't show an empty list as "no news".
-- **3b-11** A page that was open for more than 15 minutes loads the news again when the reader comes back to it. On the first load and on every reload, `/api/stories` is asked only after `/api/sources` has answered or failed. A test holds back the answer of `/api/sources` and checks this for both.
+- **3b-11** An open page loads the news again by rule 37. On the first load and on every reload, `/api/stories` is asked only after `/api/sources` has answered or failed. A test holds back the answer of `/api/sources` and checks this for both.
 - **3b-12** A saved tool that no longer exists is ignored, and the page still works. If the browser refuses to store, the choice works until the tab closes and the page says so.
 - **3b-13** Every screen has its own address. The back button and a reload stay on the right screen. A story that is gone shows "This story is no longer available".
-- **3b-14** The look follows the prototype, and 2-7 holds for the real pages.
+- **3b-14** The look follows `docs/design/today.html`, and 2-7 holds for the real pages.
 - **3b-15** The container serves the built files as a non-root user and passes `/api/` to the `api` service. Type check, tests and the production build pass.
 - **3b-16** Once 3a is merged, this step adds `web` to `docker-compose.yml`. Port 8080 of `web` is the only port open on the laptop.
-- **3b-17** Rules 33 to 35 hold, also after a reload. Tests include: a done `exploited` story no longer sets the sentence at the top; a done story that goes from `unknown` to `high` comes back, and one that goes from `high` to `lower` doesn't; a new CVE brings it back, a new article alone doesn't; all stories done while a source failed names the failed source. The prototype doesn't show this part or the button of rule 22; both use its existing styles, and 2-7 holds for them. (R3)
+- **3b-17** Rules 33 to 35 hold, also after a reload. Tests include: a done `exploited` story no longer sets the sentence at the top; a done story that goes from `unknown` to `high` comes back, and one that goes from `high` to `lower` doesn't; a new CVE brings it back, a new article alone doesn't; all stories done while a source failed names the failed source. (R3)
 
 ### Step 4: Break it
 

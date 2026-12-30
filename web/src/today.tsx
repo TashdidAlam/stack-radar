@@ -1,0 +1,187 @@
+// Today: the list on the left, sorted by when, the radar on the right, and what is new below.
+import { useState } from 'react'
+import type { Status, Story, Tool } from './api'
+import { NewsRow, TodoRow, go } from './parts'
+import { Radar } from './radar'
+import { canSave, type Saved } from './saved'
+import { RINGS, storyTodo, todos, toolNames, type Todo } from './todo'
+import { count, gaps, level, list, supportRows, today, when } from './words'
+
+export interface Lists {
+  stories: Story[]
+  tools: Map<string, Tool>
+  chosen: Map<string, string>
+  saved: Saved
+  selected: string | null
+  read: Set<string>
+  onOpen: (key: string) => void
+  onDone: (todo: Todo) => void
+}
+
+export interface Freshness {
+  status: Status | null
+  /** Set if the last update failed: since when the page shows what it has. */
+  stale: number | null
+  retry: () => void
+}
+
+/** What was not checked (rule 32). Never empty if the last update failed. */
+export function missing({ status, stale }: Pick<Freshness, 'status' | 'stale'>): string[] {
+  const out = gaps(status)
+  if (stale !== null) out.unshift(`The last update failed. The page shows what it had ${when(new Date(stale).toISOString())}.`)
+  return out
+}
+
+export function Gaps(props: Freshness) {
+  const out = missing(props)
+  const badFacts = props.status?.sources.filter(s => s.kind === 'facts' && s.state !== 'ok') ?? []
+  return (
+    <>
+      {out.length > 0 && (
+        <div className="gaps">
+          <p><b>Not everything was checked</b></p>
+          <ul>{out.map(m => <li key={m}>{m}</li>)}</ul>
+          {(!props.status || props.stale !== null) && <button type="button" onClick={props.retry}>Try again</button>}
+        </div>
+      )}
+      {badFacts.length > 0 && (
+        <div className="gaps">
+          <p><b>Some facts may be old or missing.</b> {badFacts.map(s => `${s.name} ${s.state === 'waiting' ? 'was not read yet' : 'could not be read'}`).join('. ')}.</p>
+        </div>
+      )}
+    </>
+  )
+}
+
+/** The sentence at the top. It says no more than we know (rules 31, 32 and 35). */
+function answer(all: Todo[], open: Todo[], chosen: Map<string, string>, incomplete: boolean, mine: number, status: Status | null) {
+  const at = (ring: number) => open.filter(t => t.ring === ring).length
+  const rest = [at(1) && `${at(1)} more this week`, at(2) && `${at(2)} later`].filter(Boolean).join(', ')
+  if (!chosen.size) {
+    return { title: 'Choose your tools to see what affects you', text: 'Until then, this page only shows the latest news.' }
+  }
+  if (at(0)) {
+    const holes = open.some(t => t.ring === 0 && t.story)
+    return {
+      title: `${count(at(0), 'thing')} to do now`,
+      text: [
+        rest && `${rest}.`,
+        holes && 'A story linked to your tools names a hole that attackers use, or a high-risk one. Open it to see if you are affected: the hole may be in another product, or not in your version.',
+      ].filter(Boolean).join(' '),
+    }
+  }
+  if (open.length) {
+    const unknown = open.some(t => t.shape === 'unknown')
+    return {
+      title: incomplete ? 'Nothing urgent found so far, but not everything was checked' : 'Nothing to do now',
+      text: [rest && `${rest}.`, unknown && "Some urgency is unknown. That doesn't mean it is harmless."].filter(Boolean).join(' '),
+    }
+  }
+  if (all.length) {
+    return {
+      title: incomplete ? 'All stories found for your tools are done, but not everything was checked' : 'All stories about your tools are done',
+      text: '',
+    }
+  }
+  if (incomplete) return { title: 'Nothing found for your tools so far, but not everything was checked', text: '' }
+  if (mine) return { title: 'Nothing urgent today', text: `${count(mine, 'story', 'stories')} about your tools, none with a security hole.` }
+  const feeds = status!.sources.filter(s => s.kind === 'news').length
+  return { title: 'Nothing affects your tools', text: `All ${feeds} news sources were read.` }
+}
+
+export function why(story: Story, tools: Map<string, Tool>, chosen: Map<string, string>) {
+  const own = toolNames(story, tools, chosen)
+  return own.length ? `You use ${list(own)}` : ''
+}
+
+export function Today(props: Lists & Freshness & { since: number; first: boolean }) {
+  const { stories, tools, chosen, saved, selected, read, onOpen, onDone, status, since, first } = props
+  const [filter, setFilter] = useState<'mine' | 'all'>('mine')
+  const [shown, setShown] = useState(50)
+  const [doneOpen, setDoneOpen] = useState(false)
+  const pick = { selected, onOpen, onDone }
+
+  const all = todos(stories, tools, chosen, saved)
+  // Stories without a security hole are not things to do, but they can be done too.
+  const plain = stories.filter(s => level(s) === 4 && s.tools.some(t => chosen.has(t)))
+  const open = all.filter(t => !t.done)
+  const done = [...all, ...plain.map(s => storyTodo(s, tools, chosen, saved))].filter(t => t.done)
+  const incomplete = missing(props).length > 0
+  const a = answer(all, open, chosen, incomplete, stories.filter(s => s.tools.some(t => chosen.has(t))).length, status)
+
+  // A story is new if nothing about it was here before.
+  const fresh = stories.filter(s => Math.min(...s.items.map(i => Date.parse(i.first_seen_at))) > since)
+  const mine = !chosen.size ? 'all' : filter
+  const news = mine === 'all' ? fresh : fresh.filter(s => s.tools.some(t => chosen.has(t)))
+  const unsure = supportRows(chosen, tools).filter(r => r.support === 'unknown')
+
+  return (
+    <>
+      <div className="head">
+        <h1 tabIndex={-1}>{a.title}</h1>
+        <p>{today()}. {a.text}</p>
+        {!chosen.size && <p><a className="button" href={go('tools')}>Choose tools</a></p>}
+      </div>
+      <Gaps {...props} />
+      <div className="duo">
+        <div id="list" tabIndex={-1}>
+          {chosen.size > 0 && RINGS.map((name, ring) => {
+            const group = open.filter(t => t.ring === ring)
+            return (
+              <section className="group" key={name}>
+                <h2>{name} <span>{group.length || ''}</span></h2>
+                {group.length
+                  ? <ul>{group.map(t => <TodoRow key={t.key} todo={t} {...pick} />)}</ul>
+                  : <p className="empty">Nothing here.</p>}
+              </section>
+            )
+          })}
+          {done.length > 0 && (
+            <details className="fold done-group" open={doneOpen}>
+              <summary onClick={e => { e.preventDefault(); setDoneOpen(!doneOpen) }}>Done ({done.length})</summary>
+              {!canSave() && <p className="soft">Your browser doesn't let us save. The marks last until you close this tab.</p>}
+              {/* Closed, it holds no rows: they would only cost time. */}
+              <ul>{doneOpen && done.map(t => <TodoRow key={t.key} todo={t} {...pick} />)}</ul>
+            </details>
+          )}
+          {unsure.length > 0 && (
+            <p className="note">
+              Support date unknown for {list(unsure.map(r => `${r.name} ${r.version}`))}. <a href={go('support')}>See versions</a>
+            </p>
+          )}
+        </div>
+        <Radar todos={open} selected={selected} onOpen={onOpen} />
+      </div>
+
+      <section className="news-part">
+        <div className="bar">
+          <h2>{first ? 'New in the last 24 hours' : 'New since your last visit'}</h2>
+          {chosen.size > 0 && (
+            <div className="seg" role="group" aria-label="Which stories">
+              <button type="button" aria-pressed={mine === 'mine'} onClick={() => { setFilter('mine'); setShown(50) }}>Your tools</button>
+              <button type="button" aria-pressed={mine === 'all'} onClick={() => { setFilter('all'); setShown(50) }}>All</button>
+            </div>
+          )}
+          <p>{count(news.length, 'story', 'stories')}</p>
+        </div>
+        <ul className="news">
+          {news.slice(0, shown).map(s => (
+            <NewsRow key={s.id} story={s} why={why(s, tools, chosen)} read={read.has(s.id)} fresh {...pick}
+              todo={s.tools.some(t => chosen.has(t)) ? storyTodo(s, tools, chosen, saved) : undefined} />
+          ))}
+        </ul>
+        {!news.length && (
+          <p className="empty">
+            {incomplete ? 'No new stories yet, but not everything was checked.'
+              : mine === 'mine' && fresh.length ? 'Nothing new about your tools. Choose All for the other news.'
+              : 'Nothing new.'}
+          </p>
+        )}
+        {news.length > shown && (
+          <button type="button" className="more" onClick={() => setShown(shown + 50)}>Show {Math.min(50, news.length - shown)} more</button>
+        )}
+        <p className="note"><a href={go('news')}>All news of the last 14 days</a></p>
+      </section>
+    </>
+  )
+}
