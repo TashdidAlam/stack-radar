@@ -7,13 +7,11 @@ const NGINX = /^NGINX flaw lets strangers read files/
 const K8S = /^Kubernetes API server hole allows escape/
 const REDIS = /^Redis servers broken into/
 const POSTGRES = /^PostgreSQL leaks a little memory/
-const SCHEDULER = /^Kubernetes gets a quieter scheduler/
 const LONG = 'Averylongword'
 
-const affects = (page: Page) => page.locator('.affects')
-const latest = (page: Page) => page.locator('section.latest')
 const h1 = (page: Page) => page.locator('h1')
-const card = (page: Page, name: RegExp) => affects(page).locator('article').filter({ has: page.locator('h3', { hasText: name }) })
+const panel = (page: Page) => page.getByRole('complementary', { name: 'Story' })
+const row = (page: Page, name: RegExp) => page.locator('main .row').filter({ has: page.locator('.do', { hasText: name }) }).first()
 
 /** True once the portal has read the feeds and every fact source. */
 async function ready(request: APIRequestContext): Promise<string> {
@@ -43,7 +41,7 @@ test.beforeAll(async ({ request }) => {
   await expect.poll(() => ready(request), { timeout: 180_000, intervals: [1000] }).toBe('ready')
 })
 
-/** Chooses the tools on the tool screen, as a reader does, and goes to the news. */
+/** Chooses the tools on My stack, as a reader does, and goes to Today. */
 async function choose(page: Page) {
   await page.goto('/#/tools')
   for (const name of ['NGINX', 'Kubernetes', 'PostgreSQL', 'Redis']) {
@@ -52,67 +50,66 @@ async function choose(page: Page) {
   await page.getByLabel('Version of Kubernetes').selectOption('1.32')
   await page.getByLabel('Version of PostgreSQL').selectOption('13')
   await page.getByRole('link', { name: 'See what affects you' }).click()
-  await expect(affects(page).locator('article')).toHaveCount(5)
+  await expect(row(page, NGINX)).toBeVisible()
 }
+
+/** The things to do that come from stories, not from support dates. */
+const holes = (page: Page) => page.locator('#list .group .row:not([data-key*=":"]) .open .do')
 
 test.describe('the main path', () => {
   test.skip(!!OFF, 'runs with all fact sources on')
 
   test('choose tools and see them first, most urgent on top', async ({ page }) => {
     await choose(page)
-    await expect(affects(page).locator('h3')).toHaveText([NGINX, K8S, REDIS, POSTGRES, SCHEDULER])
-    await expect(affects(page).locator('article .label')).toHaveText([
-      'Attackers use this now', 'High risk', 'Urgency unknown', 'Lower risk',
-    ])
-    await expect(card(page, NGINX).locator('.facts')).toHaveText(/use it: yes.*9\.8 critical.*attack: 90%/)
-    await expect(h1(page)).toHaveText('Act today: a story linked to NGINX also names a hole that attackers use')
-    await expect(affects(page)).not.toContainText('Jenkins')
-    // Above the news list.
-    const [top, list] = await Promise.all([affects(page).boundingBox(), latest(page).boundingBox()])
-    expect(top!.y).toBeLessThan(list!.y)
+    await expect(holes(page)).toHaveText([NGINX, K8S, REDIS, POSTGRES])
+    await expect(row(page, NGINX).locator('small')).toContainText('Attackers use this now')
+    await expect(row(page, K8S).locator('small')).toContainText('High risk')
+    await expect(row(page, REDIS).locator('small')).toContainText('Urgency unknown')
+    await expect(row(page, POSTGRES).locator('small')).toContainText('Lower risk')
+    await expect(h1(page)).toContainText('to do now')
+    await expect(page.locator('#list')).not.toContainText('Jenkins')
   })
 
-  test('a done story leaves the top and the choice stays after a reload', async ({ page }) => {
+  test('a done story leaves the list and the choice stays after a reload', async ({ page }) => {
     await choose(page)
-    await card(page, NGINX).getByRole('button', { name: /^Mark as done/ }).click()
-    await expect(affects(page).locator('h3')).toHaveText([K8S, REDIS, POSTGRES, SCHEDULER])
-    await expect(h1(page)).not.toContainText('NGINX')
+    await row(page, NGINX).hover()
+    await row(page, NGINX).getByRole('button', { name: /^Done/ }).click()
+    await expect(holes(page)).toHaveText([K8S, REDIS, POSTGRES])
 
     await page.reload()
-    await expect(affects(page).locator('h3')).toHaveText([K8S, REDIS, POSTGRES, SCHEDULER])
-    await expect(latest(page).locator('article').filter({ has: page.locator('h4', { hasText: NGINX }) })).toContainText('Done')
+    await expect(holes(page)).toHaveText([K8S, REDIS, POSTGRES])
     await page.getByText('Done (1)').click()
-    await affects(page).getByRole('button', { name: /^Mark as not done/ }).click()
-    await expect(affects(page).locator('h3')).toHaveText([NGINX, K8S, REDIS, POSTGRES, SCHEDULER])
+    await row(page, NGINX).hover()
+    await row(page, NGINX).getByRole('button', { name: /^Not done/ }).click()
+    await expect(holes(page)).toHaveText([NGINX, K8S, REDIS, POSTGRES])
   })
 
-  test('the topic filter changes the news list only', async ({ page }) => {
-    await choose(page)
+  test('the topic filter of News', async ({ page }) => {
+    await page.goto('/#/news')
     for (const [filter, count] of [['Security', 5], ['AI', 1], ['Cloud', 4], ['All', 10]] as const) {
       await page.getByRole('button', { name: filter, exact: true }).click()
-      await expect(latest(page).locator('article')).toHaveCount(count)
-      await expect(affects(page).locator('article')).toHaveCount(5)
+      await expect(page.locator('.news .row')).toHaveCount(count)
     }
   })
 
-  test('open a story with two sources, go back, reload', async ({ page }) => {
+  test('open a story with two sources, close, reload', async ({ page }) => {
     await choose(page)
-    await card(page, K8S).getByRole('link', { name: /^Details/ }).click()
-    await expect(h1(page)).toContainText(K8S)
-    await expect(page.locator('.written li b')).toHaveText(['Harbour Wire', 'Patch Ledger'])
-    await expect(page.locator('.holes')).toContainText('CVE-2026-90002')
-    await expect(page.locator('.holes')).toContainText('8.8 of 10, high')
-    await expect(page.locator('.holes')).toContainText('20% in the next 30 days')
+    await row(page, K8S).locator('.open').click()
+    await expect(panel(page).getByRole('heading', { level: 2 })).toContainText(K8S)
+    await expect(panel(page).locator('.sources-of li span:not(.hidden)')).toHaveText([/^Harbour Wire/, /^Patch Ledger/])
+    await expect(panel(page)).toContainText('CVE-2026-90002')
+    await expect(panel(page)).toContainText('8.8 of 10, high')
+    await expect(panel(page)).toContainText('20% in the next 30 days')
 
     await page.reload()
-    await expect(h1(page)).toContainText(K8S)
-    await page.goBack()
-    await expect(affects(page).locator('article')).toHaveCount(5)
+    await expect(panel(page).getByRole('heading', { level: 2 })).toContainText(K8S)
+    await panel(page).getByRole('button', { name: 'Close' }).click()
+    await expect(panel(page)).toHaveCount(0)
   })
 
   test('support dates of the chosen versions', async ({ page }) => {
     await choose(page)
-    await page.getByRole('link', { name: 'Support dates', exact: true }).click()
+    await page.getByRole('link', { name: 'Versions', exact: true }).click()
     await expect(page.locator('.support li b')).toHaveText(['PostgreSQL 13', 'Kubernetes 1.32', 'NGINX', 'Redis'])
     await expect(page.locator('.support li').nth(0)).toContainText('Support ended')
     await expect(page.locator('.support li').nth(1)).toContainText(/Support ends in 2[23] days/)
@@ -121,22 +118,27 @@ test.describe('the main path', () => {
   })
 
   test('a source that is gone is named, and the others arrive', async ({ page }) => {
-    await choose(page)
+    await page.goto('/#/news')
     await expect(page.locator('.gaps', { hasText: 'Gone Gazette answered with an error' })).toBeVisible()
-    await expect(latest(page).locator('article')).toHaveCount(10)
+    await expect(page.locator('.news .row')).toHaveCount(10)
+  })
+
+  test('refresh wakes the fetcher, which reads no feed twice within 30 minutes', async ({ page }) => {
+    await page.goto('/')
+    await page.getByRole('button', { name: 'Refresh' }).click()
+    await expect(page.getByRole('status')).toContainText('No new stories')
   })
 
   test('a very long headline and other alphabets fit on a phone', async ({ page }) => {
-    await page.setViewportSize({ width: 375, height: 800 })
-    await page.goto('/')
-    await expect(latest(page).locator('article')).toHaveCount(10)
-    await expect(latest(page)).toContainText('Исследователи нашли новую уязвимость')
-    await expect(latest(page)).toContainText('研究人员发现云存储服务存在严重漏洞')
+    await page.setViewportSize({ width: 390, height: 800 })
+    await page.goto('/#/news')
+    await expect(page.locator('.news .row')).toHaveCount(10)
+    await expect(page.locator('main')).toContainText('Исследователи нашли новую уязвимость')
+    await expect(page.locator('main')).toContainText('研究人员发现云存储服务存在严重漏洞')
     const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
     expect(await overflow()).toBeLessThanOrEqual(0)
-    const long = latest(page).locator('article', { hasText: LONG })
-    await long.getByRole('link', { name: /^Details/ }).click()
-    await expect(h1(page)).toContainText(LONG)
+    await row(page, new RegExp(LONG)).locator('.open').click()
+    await expect(panel(page).getByRole('heading', { level: 2 })).toContainText(LONG)
     expect(await overflow()).toBeLessThanOrEqual(0)
   })
 })
@@ -147,23 +149,17 @@ test.describe(`4-5: with ${OFF || 'a fact source'} off`, () => {
   test('no page shows a CVE as harmless or lower risk', async ({ page }) => {
     await choose(page)
     // PostgreSQL is "Lower risk" when all three facts are known.
-    await expect(card(page, POSTGRES).locator('.label')).toHaveText('Urgency unknown')
-    await expect(page.locator('article .label', { hasText: 'Lower risk' })).toHaveCount(0)
+    await expect(row(page, POSTGRES).locator('small')).toContainText('Urgency unknown')
+    await expect(page.locator('#list')).not.toContainText('Lower risk')
     await expect(page.locator('.gaps', { hasText: 'Some facts may be old or missing' })).toBeVisible()
-    await expect(h1(page)).not.toContainText(/Nothing/)
-
-    const fact = { cisa: 'Attackers use it:', nvd: 'Severity:', epss: 'Likelihood of an attack:' }[OFF]!
-    const values = page.locator('article .facts div', { hasText: fact }).locator('dd')
-    await expect(values.first()).toBeVisible()
-    // textContent: cards far down are not drawn yet, so they have no inner text.
-    for (const value of await values.allTextContents()) expect(value).toBe('unknown')
+    await expect(h1(page)).not.toContainText(/Nothing affects/)
 
     for (const name of [NGINX, K8S, POSTGRES]) {
       await page.goto('/')
-      await card(page, name).getByRole('link', { name: /^Details/ }).click()
+      await row(page, name).locator('.open').click()
       const question = { cisa: 'Do attackers use it?', nvd: 'How severe is it?', epss: 'How likely is an attack?' }[OFF]!
-      await expect(page.locator('.holes dl div', { hasText: question }).locator('dd')).toContainText(/^unknown/)
-      await expect(page.locator('.holes .label', { hasText: 'Lower risk' })).toHaveCount(0)
+      await expect(panel(page).locator('dt', { hasText: question }).first().locator('+ dd')).toContainText(/^unknown/)
+      await expect(panel(page)).not.toContainText('Lower risk')
     }
   })
 })

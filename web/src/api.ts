@@ -81,6 +81,18 @@ async function get<T>(path: string, list: keyof T): Promise<T> {
   return body
 }
 
+export const loadStatus = () => get<Status>('/api/sources', 'sources')
+
+/** Asks the fetcher to read the feeds now. `due` is how many are read; the others were read just before. */
+export async function askRefresh(): Promise<{ at: string; due: number }> {
+  // Only a page of the portal itself can send this header.
+  const response = await fetch('/api/refresh', {
+    method: 'POST', headers: { 'X-Stack-Radar': 'refresh' }, signal: AbortSignal.timeout(30_000),
+  })
+  if (!response.ok) throw new Error(`/api/refresh: ${response.status}`)
+  return response.json()
+}
+
 /** `answered` gets the status even if the rest fails. */
 export async function load(answered: (status: Status) => void): Promise<Data> {
   // /api/stories is asked only after /api/sources has answered or failed (docs/api.yaml).

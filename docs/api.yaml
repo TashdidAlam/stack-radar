@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
   title: Stack Radar API
-  version: 1.0.0
+  version: 2.0.0
   description: |
-    Read-only. The rules behind the values are in docs/spec.md.
+    Reads only, apart from the signal of the refresh button. The rules behind the values are in docs/spec.md.
 
     The reader's tool choice never reaches this API. The web app loads all
     stories and does the filtering, by tool and by topic, in the browser.
@@ -14,7 +14,7 @@ info:
     The web server passes `/api/` on to this service, so browser and API share
     one address. `/health` is not passed on.
 
-    Every error has the form of `Error`. A method other than GET gets 405 with
+    Every error has the form of `Error`. A method that a path does not have gets 405 with
     the code `method_not_allowed`, an unknown path gets 404 with `not_found`.
     Unknown query parameters are ignored.
 
@@ -40,6 +40,50 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/StoryList'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+
+  /api/refresh:
+    post:
+      operationId: refresh
+      summary: Ask `fetcher` to read the feeds now
+      description: |
+        Sends the signal `refresh` of the database (`NOTIFY`). Nothing is
+        written. `fetcher` still reads each feed at most every 30 minutes. On
+        Kubernetes nobody listens, as `fetcher` runs on a schedule there.
+      parameters:
+        - name: X-Stack-Radar
+          in: header
+          required: true
+          description: Another website can't set it, so only the portal can ask.
+          schema:
+            type: string
+            const: refresh
+      responses:
+        '202':
+          description: The signal is sent.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [at, due]
+                properties:
+                  at:
+                    type: string
+                    format: date-time
+                    description: When it was asked, by the clock of the database.
+                  due:
+                    type: integer
+                    minimum: 0
+                    description: News feeds that are due now. 0 means all were read less than 30 minutes ago.
+        '403':
+          description: The header is missing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '500':
           $ref: '#/components/responses/InternalError'
         '503':
@@ -178,7 +222,7 @@ components:
           properties:
             code:
               type: string
-              enum: [invalid_request, not_found, method_not_allowed, internal, unavailable]
+              enum: [invalid_request, not_found, method_not_allowed, forbidden, internal, unavailable]
             message:
               type: string
               description: One plain sentence.

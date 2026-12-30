@@ -1,19 +1,88 @@
-// The tool picker, one story, and the support dates.
+// News, My stack and Versions.
 import { useState } from 'react'
 import type { Story, Tool } from './api'
-import { Label, Legend, Out, Unknown, go } from './parts'
-import { backToNews } from './place'
+import { Legend, NewsRow, Sources, go } from './parts'
 import { canSave, change, type Saved } from './saved'
-import {
-  TOPICS, cap, count, date, itemTime, level, list, percent, storyTime, supportClass, supportDate, supportLabel, supportRows,
-} from './words'
+import { storyTodo } from './todo'
+import { Gaps, missing, why, type Freshness, type Lists } from './today'
+import { TOPICS, cap, count, dayName, list, supportClass, supportDate, supportLabel, supportRows, type Filter } from './words'
+
+export interface View {
+  topic: Filter
+  mine: boolean
+  shown: number
+}
+
+export function News(props: Lists & Freshness & { view: View; setView: (view: View) => void; announce: (text: string) => void }) {
+  const { stories, tools, chosen, saved, selected, read, onOpen, onDone, status, view, setView, announce } = props
+  const inView = (v: View) =>
+    stories.filter(s => (v.topic === 'all' || s.topics.includes(v.topic)) && (!v.mine || s.tools.some(t => chosen.has(t))))
+  const news = inView(view)
+  const choose = (next: View) => {
+    setView({ ...next, shown: 50 })
+    announce(count(inView(next).length, 'story', 'stories'))
+  }
+  const days: [string, Story[]][] = []
+  for (const s of news.slice(0, view.shown)) {
+    const name = cap(dayName(s.latest_at))
+    if (days.at(-1)?.[0] !== name) days.push([name, []])
+    days.at(-1)![1].push(s)
+  }
+  const left = news.length - view.shown
+  const noun = view.topic === 'all' ? 'stories' : `${view.topic === 'ai' ? 'AI' : view.topic} stories`
+
+  return (
+    <>
+      <div className="head">
+        <h1 tabIndex={-1}>News</h1>
+        <p>What happened in the last 14 days.</p>
+      </div>
+      <Gaps {...props} />
+      <div className="bar">
+        <div className="seg" role="group" aria-label="Filter by topic">
+          {(Object.keys(TOPICS) as Filter[]).map(id => (
+            <button key={id} type="button" aria-pressed={id === view.topic} onClick={() => choose({ ...view, topic: id })}>{TOPICS[id]}</button>
+          ))}
+        </div>
+        {chosen.size > 0 && (
+          <div className="seg">
+            <button type="button" aria-pressed={view.mine} onClick={() => choose({ ...view, mine: !view.mine })}>Your tools only</button>
+          </div>
+        )}
+        <p>{count(news.length, 'story', 'stories')}</p>
+      </div>
+      <div className="news-part">
+        {days.map(([name, group]) => (
+          <section key={name} className="group">
+            <h2>{name}</h2>
+            <ul className="news">
+              {group.map(s => (
+                <NewsRow key={s.id} story={s} why={why(s, tools, chosen)} read={read.has(s.id)}
+                  todo={s.tools.some(t => chosen.has(t)) ? storyTodo(s, tools, chosen, saved) : undefined}
+                  selected={selected} onOpen={onOpen} onDone={onDone} />
+              ))}
+            </ul>
+          </section>
+        ))}
+        {!news.length && (
+          <p className="empty">
+            {missing(props).length ? `No ${noun} yet, but not everything was checked.` : `No ${noun} in the last 14 days.`}
+          </p>
+        )}
+        {left > 0 && <button type="button" className="more" onClick={() => setView({ ...view, shown: view.shown + 50 })}>Show {Math.min(50, left)} more</button>}
+      </div>
+      <Legend />
+      {status && <Sources sources={status.sources} />}
+    </>
+  )
+}
 
 interface Choice {
   tools: Map<string, Tool>
   chosen: Map<string, string>
 }
 
-export function Tools({ tools, chosen, setSaved }: Choice & { setSaved: (saved: Saved) => void }) {
+export function MyStack({ tools, chosen, setSaved }: Choice & { setSaved: (saved: Saved) => void }) {
   const [find, setFind] = useState('')
   const all = [...tools.values()]
   const wanted = find.trim().toLowerCase()
@@ -30,18 +99,19 @@ export function Tools({ tools, chosen, setSaved }: Choice & { setSaved: (saved: 
     )
   return (
     <>
-      <h1 tabIndex={-1}>Your tools</h1>
-      <p className="intro">Choose what you use. The version is only used for support dates. News is shown for every version.</p>
-      {canSave() ? (
-        <p className="intro">Your choice stays in this browser and is never sent.</p>
-      ) : (
+      <div className="head">
+        <h1 tabIndex={-1}>My stack</h1>
+        <p>Choose what you use. The version is only used for support dates. News is shown for every version.</p>
+        {canSave() && <p>Your choice stays in this browser and is never sent.</p>}
+      </div>
+      {!canSave() && (
         <div className="gaps"><p><b>Your browser doesn't let us save the choice.</b> It works until you close this tab.</p></div>
       )}
       <div className="picker">
         <section aria-label="All tools">
           <div className="find">
             <label htmlFor="find">Find a tool</label>
-            <input type="search" id="find" autoComplete="off" value={find} onChange={e => setFind(e.target.value)} />
+            <input type="search" id="find" name="find" autoComplete="off" value={find} onChange={e => setFind(e.target.value)} />
           </div>
           <ul className="tools">
             {all.map(t => {
@@ -71,146 +141,62 @@ export function Tools({ tools, chosen, setSaved }: Choice & { setSaved: (saved: 
               )
             })}
           </ul>
-          {!all.some(matches) && <p>No tool with this name. Stack Radar knows {all.length} tools.</p>}
+          {!all.some(matches) && <p className="empty">No tool with this name. Stack Radar knows {all.length} tools.</p>}
         </section>
-        <div className="side">
-          <section>
-            <h2>{chosen.size ? `${count(chosen.size, 'tool')} chosen` : 'No tools chosen yet'}</h2>
-            <ul>
-              {[...chosen].map(([id, version]) => (
-                <li key={id}>
-                  {tools.get(id)!.name}{' '}
-                  {!tools.get(id)!.has_versions ? null : version || <span className="soft">no version chosen</span>}
-                </li>
-              ))}
-            </ul>
-            <p><a className="button" href={go('news')}>{chosen.size ? 'See what affects you' : 'Go to the news'}</a></p>
-          </section>
-        </div>
-      </div>
-    </>
-  )
-}
-
-export function StoryScreen({ story: s, tools, chosen }: Choice & { story: Story | undefined }) {
-  const back = <a className="back" href={go('news')} onClick={backToNews}>Back to the news</a>
-  if (!s) {
-    return (
-      <>
-        {back}
-        <h1 tabIndex={-1}>This story is no longer available</h1>
-        <p className="intro">Stories stay for 14 days. This one is older, or it was joined with another story.</p>
-      </>
-    )
-  }
-  const n = level(s)
-  const first = s.items[0]
-  const own = s.tools.flatMap(id => (chosen.has(id) ? tools.get(id)!.name : []))
-  const others = s.tools.flatMap(id => tools.get(id)?.name ?? [])
-  return (
-    <>
-      {back}
-      <div className={`lead bar l${n + 1}`}>
-        <Label n={n} />
-        <h1 tabIndex={-1}><Out url={first.url}>{first.headline}</Out></h1>
-        {first.snippet && <p>{first.snippet}</p>}
-        <p className="small soft">Newest article: {storyTime(s)}. Topic: {list(s.topics.map(t => TOPICS[t]))}.</p>
-        {own.length ? <p><b>Your tools: {list(own)}</b></p> : others.length ? <p>About {list(others)}, not one of your tools.</p> : null}
-      </div>
-      {s.cves.length > 0 ? (
-        <section className="block">
-          <h2>{count(s.cves.length, 'security hole')}</h2>
-          <ul className="holes">
-            {s.cves.map(c => (
-              <li key={c.id}>
-                <h3 className="code"><Out url={c.url}>{c.id}</Out></h3>
-                <Label n={level(c)} />
-                <dl>
-                  <div>
-                    <dt>Do attackers use it?</dt>
-                    <dd>
-                      {c.exploited === 'yes' ? <><b>Yes</b>, on the list of CISA{c.exploited_since && ` since ${date(c.exploited_since)}`}</>
-                        : c.exploited === 'no' ? <><b>No</b>, not on the list of CISA</>
-                        : <><Unknown />, the list of CISA is missing or too old</>}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>How severe is it?</dt>
-                    <dd>
-                      {c.cvss_score === null ? <><Unknown />, we have no score from NVD</>
-                        : <><b>{c.cvss_score.toFixed(1)} of 10, {c.severity}</b>, says NVD</>}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>How likely is an attack?</dt>
-                    <dd>
-                      {c.attack_probability === null ? <><Unknown />, we have no value from EPSS</>
-                        : <><b>{percent(c.attack_probability)}</b> in the next 30 days, says EPSS</>}
-                    </dd>
-                  </div>
-                </dl>
+        <section className="side">
+          <h2>{chosen.size ? `${count(chosen.size, 'tool')} chosen` : 'No tools chosen yet'}</h2>
+          <ul>
+            {[...chosen].map(([id, version]) => (
+              <li key={id}>
+                {tools.get(id)!.name}{' '}
+                {!tools.get(id)!.has_versions ? null : version || <span className="soft">no version chosen</span>}
               </li>
             ))}
           </ul>
+          <p><a className="button" href={go('')}>{chosen.size ? 'See what affects you' : 'Go to Today'}</a></p>
         </section>
-      ) : n === 2 ? (
-        <section className="block">
-          <h2>No security hole named</h2>
-          <p className="intro">This is security news without a CVE number, so severity, likelihood and attacks are unknown.</p>
-        </section>
-      ) : null}
-      <section className="block">
-        <h2>{s.items.length === 1 ? '1 site wrote about it' : `${count(s.items.length, 'article')} about it`}</h2>
-        <ul className="written">
-          {s.items.map((i, k) => (
-            <li key={k}>
-              <b>{i.source_name}</b> <span className="small soft">{itemTime(i)}</span><br />
-              <Out url={i.url}>{i.headline}</Out>
-            </li>
-          ))}
-        </ul>
-      </section>
-      <div className="block"><Legend /></div>
+      </div>
     </>
   )
 }
 
-export function SupportScreen({ tools, chosen }: Choice) {
-  const title = <h1 tabIndex={-1}>Support dates</h1>
-  if (!chosen.size) {
-    return (
-      <>
-        {title}
-        <p className="intro">Choose your tools and their versions to see when support ends.</p>
-        <p className="intro"><a className="button" href={go('tools')}>Choose tools</a></p>
-      </>
-    )
-  }
+export function Versions({ tools, chosen }: Choice) {
+  const title = (
+    <div className="head">
+      <h1 tabIndex={-1}>Versions</h1>
+      <p>
+        {chosen.size
+          ? 'Support dates of your versions. After the last day of support there are no more security fixes. The dates come from endoflife.date.'
+          : 'Choose your tools and their versions to see when support ends.'}
+      </p>
+      {!chosen.size && <p><a className="button" href={go('tools')}>Choose tools</a></p>}
+    </div>
+  )
+  if (!chosen.size) return title
   const mine = [...chosen.keys()].map(id => tools.get(id)!)
   const ask = mine.filter(t => t.has_versions && !chosen.get(t.id) && t.versions.length)
   const without = mine.filter(t => !t.has_versions)
   return (
     <>
       {title}
-      <p className="intro">After the last day of support there are no more security fixes. The dates come from endoflife.date.</p>
       <ul className="support">
         {supportRows(chosen, tools).map(r => (
-          <li key={r.id} className={`bar ${supportClass(r.support)}`}>
+          <li key={r.id}>
             <b>{r.name} {r.version}</b>
             <span className={`label ${supportClass(r.support)}`}>{supportLabel(r)}</span>
             <span>{cap(tools.get(r.id)!.versions.length ? supportDate(r) : 'the versions could not be read yet')}</span>
           </li>
         ))}
         {ask.map(t => (
-          <li key={t.id} className="bar">
+          <li key={t.id}>
             <b>{t.name}</b>
             <span className="soft">No version chosen</span>
             <a href={go(`tools/${t.id}`)}>Choose a version<span className="hidden"> of {t.name}</span></a>
           </li>
         ))}
       </ul>
-      {without.length > 0 && <p className="intro soft">Without versions: {list(without.map(t => t.name))}.</p>}
-      <p className="intro"><a href={go('tools')}>Change tools and versions</a></p>
+      {without.length > 0 && <p className="note">Without versions: {list(without.map(t => t.name))}.</p>}
+      <p className="note"><a href={go('tools')}>Change tools and versions</a></p>
     </>
   )
 }

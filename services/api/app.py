@@ -1,4 +1,4 @@
-"""The read-only API of docs/api.yaml."""
+"""The API of docs/api.yaml. It only reads; a refresh is a signal to the fetcher."""
 
 import logging
 import uuid
@@ -22,7 +22,8 @@ app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=
 MESSAGES = {
     "invalid_request": "The story ID is not valid.",
     "not_found": "This story does not exist.",
-    "method_not_allowed": "Only GET is allowed.",
+    "method_not_allowed": "This method is not allowed here.",
+    "forbidden": "Only the portal itself may ask for this.",
     "internal": "Something went wrong.",
     "unavailable": "The data is not available right now.",
 }
@@ -179,6 +180,26 @@ def get_story(story_id: str):
         return error(422, "invalid_request")
     found = stories(ONE, [story_id])
     return JSONResponse(found[0]) if found else error(404, "not_found")
+
+
+# --- refresh ---------------------------------------------------------------
+
+
+@app.post("/api/refresh")
+def refresh(request: Request):
+    """Wake the fetcher. It still reads each feed at most every 30 minutes (rule 26)."""
+    # A page of another website can't set this header: the browser would ask first,
+    # and the answer to that question never allows it.
+    if request.headers.get("x-stack-radar") != "refresh":
+        return error(403, "forbidden")
+    with connect() as conn:
+        row = conn.execute(
+            """SELECT now() AS at, count(*) FILTER (WHERE not_before <= now()) AS due
+               FROM sources WHERE active AND kind = 'news'"""
+        ).fetchone()
+        # A signal writes nothing, so the read-only user can send it.
+        conn.execute("NOTIFY refresh")
+    return JSONResponse({"at": stamp(row["at"]), "due": row["due"]}, status_code=202)
 
 
 # --- tools and sources -----------------------------------------------------

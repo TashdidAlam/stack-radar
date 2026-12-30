@@ -27,14 +27,21 @@ const STATUS = status({
   ],
 })
 
-/** Each screen with everything on it that can be opened. */
+/** Each page with everything on it that can be opened. */
 async function each(page: Page, stories: Story[], check: (name: string) => Promise<void>) {
+  // A panel that is still sliding in would count as cut off.
+  await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: await page.evaluate(() => (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) })
   await page.goto('/')
-  await page.getByRole('button', { name: /^Mark as done/ }).first().click()
-  await page.locator('.group summary').click()
-  for (const summary of await page.locator('.latest summary').all()) await summary.click()
+  // On a phone the Done button is in the panel only.
+  await page.locator('#list .open').first().click()
+  await page.locator('.panel').getByRole('button', { name: 'Done' }).click()
+  await page.locator('.panel').getByRole('button', { name: 'Close' }).click()
+  await page.locator('.done-group summary').click()
+  await check('today')
+  await page.goto('/#/news')
+  for (const summary of await page.locator('main summary').all()) await summary.click()
   await check('news')
-  for (const address of ['tools', `story/${stories[1].id}`, 'support', 'story/gone']) {
+  for (const address of ['tools', 'support', `story/${stories[1].id}`, 'due/nodejs%3A20', 'story/gone']) {
     await page.goto(`/#/${address}`)
     await expect(page.locator('h1')).toBeVisible()
     await check(address)
@@ -61,7 +68,7 @@ const lowContrast = (page: Page) =>
     for (const e of document.body.querySelectorAll('*')) {
       const own = [...e.childNodes].some(n => n.nodeType === 3 && n.textContent!.trim())
       const field = e.matches('input[type=search], select')
-      if ((!own && !field) || e.closest('.hidden, option') || !e.checkVisibility({ contentVisibilityAuto: false })) continue
+      if ((!own && !field) || e.closest('.hidden, option, svg, [aria-hidden]') || !e.checkVisibility({ contentVisibilityAuto: false })) continue
       const [a, b] = [light(rgb(getComputedStyle(e).color).slice(0, 3)), light(behind(e).slice(0, 3))]
       const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
       seen++
@@ -82,14 +89,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       expect(found.bad, name).toEqual([])
     }
     await each(page, stories, check)
-    // The other forms of the answer at the top, and the error.
-    for (const level of ['exploited', 'high'] as const) {
-      api.answers.stories = [story('One', level, ['kubernetes'])]
-      await page.goto('/')
-      await page.reload()
-      await expect(page.locator(`.answer.l${level === 'exploited' ? 1 : 2}`)).toBeVisible()
-      await check(level)
-    }
+    await page.goto('/')
     api.answers.stories = 500
     await page.reload()
     await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible()
@@ -97,7 +97,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
   })
 }
 
-for (const width of [375, 1280]) {
+for (const width of [375, 390, 1280]) {
   test(`2-7: nothing is cut off and no sideways scroll at ${width} px`, async ({ page, context, api }) => {
     await page.setViewportSize({ width, height: 800 })
     await choose(context, { kubernetes: '1.32', nodejs: '20', 'github-actions': '', redis: '' })
@@ -107,15 +107,36 @@ for (const width of [375, 1280]) {
       const found = await page.evaluate(() => {
         const wide = document.documentElement.clientWidth
         const out = [...document.body.querySelectorAll('*')].filter(e => {
-          if (e.closest('.hidden, .skip') || !e.checkVisibility({ contentVisibilityAuto: false })) return false
-          e.scrollIntoView({ block: 'center' }) // lays out cards that were skipped
+          if (e.closest('.hidden, .skip, .panel:not(.show)') || !e.checkVisibility({ contentVisibilityAuto: false })) return false
+          e.scrollIntoView({ block: 'center' }) // lays out rows that were skipped
           const box = e.getBoundingClientRect()
           return box.width > 0 && (box.left < -0.5 || box.right > wide + 0.5)
         })
-        return { scroll: document.documentElement.scrollWidth - wide, out: out.map(e => `${e.tagName}.${e.className}`) }
+        return { scroll: document.documentElement.scrollWidth - wide, out: out.map(e => `${e.tagName}.${e.getAttribute('class')}`) }
       })
       expect(found, name).toEqual({ scroll: 0, out: [] })
     })
+  })
+
+  test(`no two texts of the radar lie on each other at ${width} px`, async ({ page, context, api }) => {
+    await page.setViewportSize({ width, height: 800 })
+    await choose(context, { kubernetes: '1.32', nodejs: '20', postgresql: '13', 'github-actions': '', redis: '' })
+    api.answers.stories = (['exploited', 'high', 'unknown', 'lower'] as const).flatMap(level =>
+      [1, 2, 8].map(n => story(`${level} ${n}`, level, [n === 1 ? 'github-actions' : n === 2 ? 'redis' : 'kubernetes'])))
+    await page.goto('/')
+    await expect(page.locator('.dot').first()).toBeVisible()
+    const found = await page.evaluate(() => {
+      const texts = [...document.querySelectorAll('.scope text:not(.g-q)')].map(t => ({ text: t.textContent, box: t.getBoundingClientRect() }))
+      const hits: string[] = []
+      texts.forEach((a, i) => texts.slice(i + 1).forEach(b => {
+        // A pixel of play: the boxes of two lines under each other touch.
+        if (a.box.left < b.box.right - 2 && b.box.left < a.box.right - 2 && a.box.top < b.box.bottom - 2 && b.box.top < a.box.bottom - 2) {
+          hits.push(`${a.text} / ${b.text}`)
+        }
+      }))
+      return hits
+    })
+    expect(found).toEqual([])
   })
 }
 
@@ -128,7 +149,7 @@ test('2-7: everything can be reached and used with the keyboard, with a visible 
   const tabThrough = async (name: string) => {
     const want = await page.evaluate(() => {
       const all = [...document.querySelectorAll<HTMLElement>('a[href], button, input, select, summary')].filter(e =>
-        e.checkVisibility({ contentVisibilityAuto: false }),
+        e.checkVisibility({ contentVisibilityAuto: false, visibilityProperty: true }),
       )
       all.forEach((e, i) => (e.dataset.tab = String(i)))
       ;(document.activeElement as HTMLElement).blur()
@@ -156,32 +177,34 @@ test('2-7: everything can be reached and used with the keyboard, with a visible 
   }
 
   await page.goto('/')
-  await tabThrough('news')
-  await page.goto('/#/tools')
-  await tabThrough('tools')
-  await page.goto(`/#/story/${stories[1].id}`)
-  await tabThrough('story')
-  await page.goto('/#/support')
-  await tabThrough('support')
+  await tabThrough('today')
+  for (const address of ['news', 'tools', 'support', `story/${stories[1].id}`]) {
+    await page.goto(`/#/${address}`)
+    await expect(page.locator('h1')).toBeVisible()
+    await tabThrough(address)
+  }
 
   // Use it without a mouse.
   const press = async (locator: ReturnType<Page['locator']>, key = 'Enter') => {
     await locator.focus()
     await page.keyboard.press(key)
   }
-  await press(page.getByRole('link', { name: 'Your tools', exact: true }))
+  const link = (name: string) => page.getByRole('link', { name, exact: true })
+  await press(link('My stack'))
   await press(page.getByRole('checkbox', { name: 'NGINX' }), 'Space')
   await expect(page.getByRole('checkbox', { name: 'NGINX' })).toBeChecked()
-  await press(page.getByRole('link', { name: 'News', exact: true }))
+  await press(link('News'))
   await press(page.getByRole('button', { name: 'Security', exact: true }))
   await expect(page.getByRole('button', { name: 'Security', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await press(page.getByRole('button', { name: /^Mark as done/ }).first())
-  await press(page.locator('.group summary'))
-  await expect(page.locator('.group article')).toHaveCount(1)
-  await press(page.getByRole('button', { name: /^Show \d+ more about/ }))
-  await expect(page.locator('#affects article')).toHaveCount(63)
-  await press(page.getByRole('button', { name: 'Skip to the content' }))
-  await expect(page.locator('main')).toBeFocused()
+  await press(link('Today'))
+  await press(page.locator('#list .open').first())
+  await expect(page.locator('.panel h2')).toBeFocused()
+  await press(page.locator('.panel').getByRole('button', { name: 'Done' }))
+  await press(page.locator('.panel').getByRole('button', { name: 'Close' }))
+  await press(page.locator('.done-group summary'))
+  await expect(page.locator('.done-group .row')).toHaveCount(1)
+  await press(page.getByRole('button', { name: 'Skip to the list' }))
+  await expect(page.locator('#list')).toBeFocused()
 })
 
 /** From the click until the next frame is drawn. */
@@ -195,26 +218,27 @@ const click = (page: Page, selector: string) =>
   }, selector)
 
 for (const urgent of [3, 1000]) {
-  test(`3b-4: 10,000 stories, ${urgent} of them urgent for the reader: a click takes under 1 second`, async ({ page, context, api }) => {
+  test(`10,000 stories, ${urgent} of them urgent for the reader: a click takes under 1 second`, async ({ page, context, api }) => {
     test.setTimeout(120_000)
     await choose(context, { kubernetes: '' })
     api.answers.stories = Array.from({ length: 10_000 }, (_, i) =>
       story(`Story number ${i}`, i < urgent ? 'high' : 'news', i % 3 === 0 || i < urgent ? ['kubernetes'] : [], { hours: i / 40 }),
     )
-    await page.goto('/')
-    await expect(page.locator('section.latest article')).toHaveCount(50)
+    await page.goto('/#/news')
+    await expect(page.locator('.news .row')).toHaveCount(50)
     const times: Record<string, number> = {}
-    times.filter = await click(page, '.filter button:nth-child(2)')
-    times.all = await click(page, '.filter button:first-child')
-    times.more = await click(page, 'section.latest .more')
-    times.done = await click(page, '#affects .done')
-    times.openDone = await click(page, '.group summary')
-    times.rest = await click(page, '.affects > .more')
-    times.afterRest = await click(page, '.filter button:nth-child(2)')
-    times.screen = await click(page, 'header nav a[href="#/tools"]')
-    times.backToNews = await click(page, 'header nav a[href="#/news"]')
+    const filter = '[aria-label="Filter by topic"] button'
+    times.filter = await click(page, `${filter}:nth-child(2)`)
+    times.all = await click(page, `${filter}:first-child`)
+    times.more = await click(page, '.more')
+    times.today = await click(page, 'header nav a[href="#/"]')
+    await expect(page.locator('#list .row')).toHaveCount(urgent)
+    times.open = await click(page, '#list .open')
+    times.done = await click(page, '#list .done')
+    times.openDone = await click(page, '.done-group summary')
+    times.newAll = await click(page, '[aria-label="Which stories"] button:nth-child(2)')
+    times.news = await click(page, 'header nav a[href="#/news"]')
     console.log(`${urgent} urgent:`, JSON.stringify(times))
-    // Showing all 3,000 stories at once, and coming back to them, draws thousands of cards.
     for (const [name, ms] of Object.entries(times)) expect(ms, name).toBeLessThan(1000)
   })
 }

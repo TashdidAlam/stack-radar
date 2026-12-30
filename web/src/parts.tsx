@@ -1,6 +1,7 @@
-import { memo, type ReactNode } from 'react'
+import { type ReactNode } from 'react'
 import type { Source, Story } from './api'
-import { LABELS, level, percent, sourceWord, storyTime } from './words'
+import type { Shape, Todo } from './todo'
+import { LABELS, level, rowTime, sourceWord } from './words'
 
 export const go = (path: string) => `#/${path}`
 
@@ -21,95 +22,113 @@ export function Out({ url, children }: { url: string; children: ReactNode }) {
   )
 }
 
-export const Unknown = () => <span className="q">unknown</span>
-
-export const Label = ({ n }: { n: number }) => (LABELS[n] ? <span className={`label l${n + 1}`}>{LABELS[n]}</span> : null)
-
-function Facts({ story }: { story: Story }) {
-  if (level(story) === 4) return null
-  // Security news without a CVE number: all three are unknown (rule 21).
-  const c = story.cves[0] ?? { exploited: 'unknown', cvss_score: null, severity: 'unknown', attack_probability: null }
+/** The four shapes, so that a level never depends on colour alone. Drawn around 0,0. */
+export function ShapePath({ shape }: { shape: Shape }) {
+  if (shape === 'exploited') return <path className="g-exploited" d="M0-9 9 0 0 9-9 0z" />
+  if (shape === 'high') return <path className="g-high" d="M0-8 8.5 7h-17z" />
+  if (shape === 'plan') return <circle className="g-plan" r="6" />
   return (
     <>
-      <dl className="facts">
-        <div><dt>Attackers use it:</dt> <dd>{c.exploited === 'unknown' ? <Unknown /> : c.exploited}</dd></div>
-        <div><dt>Severity:</dt> <dd>{c.cvss_score === null ? <Unknown /> : `${c.cvss_score.toFixed(1)} ${c.severity}`}</dd></div>
-        <div><dt>Likelihood of an attack:</dt> <dd>{c.attack_probability === null ? <Unknown /> : percent(c.attack_probability)}</dd></div>
-      </dl>
-      {story.cves.length > 1 && <p className="small soft">Facts of the most urgent of {story.cves.length} holes</p>}
+      <rect className="g-unknown" x="-7" y="-7" width="14" height="14" />
+      <text className="g-q" textAnchor="middle" y="3.6">?</text>
     </>
   )
 }
+export const Icon = ({ shape }: { shape: Shape }) => (
+  <svg className="icon" viewBox="-10 -10 20 20" aria-hidden="true"><ShapePath shape={shape} /></svg>
+)
 
-export interface CardProps {
-  story: Story
-  /** The short form of the news list. */
-  short?: boolean
-  /** "Your tools: ..." or "About ...". */
-  about: string
-  own: boolean
-  done: boolean
-  /** Set in "Affects you" only. */
-  onDone?: (story: Story, button: HTMLButtonElement) => void
-  /** Changes at midnight, so that "today" is written again. */
-  day: string
+interface Pick {
+  selected: string | null
+  onOpen: (key: string) => void
+  onDone: (todo: Todo) => void
 }
 
-export const Card = memo(function Card({ story, short, about, own, done, onDone }: CardProps) {
-  const n = level(story)
-  const first = story.items[0]
-  const H = short ? 'h4' : 'h3'
+const DoneButton = ({ todo, onDone }: { todo: Todo; onDone: Pick['onDone'] }) => (
+  <span className="acts">
+    <button type="button" className="done" data-done={todo.key} onClick={() => onDone(todo)}>
+      {todo.done ? 'Not done' : 'Done'}
+      <span className="hidden">: {todo.title}</span>
+    </button>
+  </span>
+)
+
+/** One thing to do. */
+export function TodoRow({ todo, selected, onOpen, onDone }: Pick & { todo: Todo }) {
   return (
-    <li className="card">
-      <article className={`story ${short ? 'short' : ''}`}>
-        <p className="when">{storyTime(story, short)}</p>
-        <div className={`bar l${n + 1}`}>
-          {!short && <Label n={n} />}
-          <H><Out url={first.url}>{first.headline}</Out></H>
-          {!short && first.snippet && <p className="snippet">{first.snippet}</p>}
-          {short && <Label n={n} />}
-          <Facts story={story} />
-          {about && <p className="small">{own ? <b>{about}</b> : about}</p>}
-          {short && done && <p className="small"><b>Done</b></p>}
-          <p className="links">
-            {story.items.map((i, k) => <Out key={k} url={i.url}>{i.source_name}</Out>)}
-            <a href={go(`story/${story.id}`)}>Details<span className="hidden">: {first.headline}</span></a>
-          </p>
-          {onDone && (
-            <button type="button" className="done" data-done={story.id} onClick={e => onDone(story, e.currentTarget)}>
-              {done ? 'Mark as not done' : 'Mark as done'}
-              <span className="hidden">: {first.headline}</span>
-            </button>
-          )}
-        </div>
-      </article>
+    <li className={`row ${todo.key === selected ? 'on' : ''}`} data-key={todo.key}>
+      <button type="button" className={`open ${todo.ring ? '' : 'now'}`} aria-current={todo.key === selected} onClick={() => onOpen(todo.key)}>
+        <Icon shape={todo.shape} />
+        <span className="txt">
+          <b className="do">{todo.title}</b>
+          <small>{todo.why}</small>
+        </span>
+        <span className="due">{todo.aside}</span>
+      </button>
+      <DoneButton todo={todo} onDone={onDone} />
     </li>
   )
-})
+}
 
+/** One headline. `todo` is set for a story about the reader's tools. */
+export function NewsRow(props: Pick & { story: Story; why: string; todo?: Todo; read: boolean; fresh?: boolean }) {
+  const { story, why, todo, read, fresh, selected, onOpen, onDone } = props
+  const first = story.items[0]
+  const n = level(story)
+  return (
+    <li className={`row ${story.id === selected ? 'on' : ''} ${read ? 'read' : ''} ${fresh ? 'fresh' : ''}`} data-key={story.id}>
+      <button type="button" className="open" aria-current={story.id === selected} onClick={() => onOpen(story.id)}>
+        <time dateTime={story.latest_at}>{rowTime(story)}</time>
+        <span className="mark">
+          {n < 4 && (
+            <>
+              <Icon shape={(['exploited', 'high', 'unknown', 'plan'] as const)[n]} />
+              <span className="hidden">{LABELS[n]}: </span>
+            </>
+          )}
+        </span>
+        <span className="do">
+          {first.headline}
+          {why && <span className="why">{why}</span>}
+          {todo?.done && <span className="why">Done</span>}
+        </span>
+        <span className="src">
+          {first.source_name}
+          {story.items.length > 1 && ` +${story.items.length - 1}`}
+        </span>
+      </button>
+      {todo && <DoneButton todo={todo} onDone={onDone} />}
+    </li>
+  )
+}
 
 const KEY = [
-  'CISA, a US agency, has seen real attacks. Act first here.',
-  "Severity is 7.0 or more, or an attack in the next 30 days has a chance of 10% or more. Attackers don't use it as far as CISA knows, or that is unknown. The card says which.",
-  'At least one fact is missing. It can be harmless or very bad.',
-  'All three facts are known, and none of them is high.',
-  'News without a security hole has no label.',
-]
+  ['exploited', 'CISA, a US agency, has seen real attacks. Act first here.'],
+  ['high', "Severity is 7.0 or more, or an attack in the next 30 days has a chance of 10% or more. Attackers don't use it as far as CISA knows, or that is unknown."],
+  ['unknown', 'At least one fact is missing. It can be harmless or very bad.'],
+  ['plan', 'All three facts are known, and none of them is high.'],
+] as const
 export const Legend = () => (
-  <details>
-    <summary>What the labels mean</summary>
+  <details className="fold">
+    <summary>What the shapes mean</summary>
     <ul className="key">
-      {KEY.map((t, i) => <li key={i} className={`bar l${i + 1}`}><Label n={i} /><p>{t}</p></li>)}
+      {KEY.map(([shape, text], i) => (
+        <li key={shape}>
+          <Icon shape={shape} />
+          <p><b>{LABELS[i]}.</b> {text}</p>
+        </li>
+      ))}
     </ul>
+    <p className="soft">News without a security hole has no shape.</p>
   </details>
 )
 
 export function Sources({ sources }: { sources: Source[] }) {
   const bad = sources.filter(s => s.state !== 'ok').length
   return (
-    <details>
+    <details className="fold">
       <summary>Sources{bad ? `, ${bad} not read` : ''}</summary>
-      <ul className="rows">
+      <ul className="sources">
         {sources.map(s => (
           <li key={s.id}>
             <span>{s.name}{s.kind === 'facts' ? ' (facts)' : ''}</span>

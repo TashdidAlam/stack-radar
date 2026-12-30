@@ -6,12 +6,13 @@ A news portal for security, AI and cloud news. You tell it which tools you use, 
 
 - Shows the latest news from 20 feeds, filtered by security, AI and cloud. A headline opens the original site.
 - You choose your tools from a list of 45, with a version where it matters. The choice stays in your browser.
-- Stories about your tools come first, the most urgent on top. You can mark a story as done.
+- The first page, Today, shows what to do now, this week and later, as a list and as a radar. It covers stories about your tools and support that ends soon, and you can mark each as done.
+- The page updates itself, has a Refresh button and catches up after the computer wakes from sleep. It has a light and a dark theme and works on a phone.
 - For a security hole it shows how severe it is, how likely an attack is, and if attackers already use it. What it doesn't know reads "unknown".
 - One card per story, with links to all sites that wrote about it.
 - Shows which of your versions soon lose support.
 
-These pictures show the portal on Amazon EKS with real news, on 27 December 2026.
+These pictures show version 1 on Amazon EKS with real news, on 27 December 2026. The pages look different now.
 
 The latest news, before any tool is chosen:
 
@@ -50,9 +51,9 @@ The containers don't renew themselves. After an update, run `git pull` and then 
 
 | Part | Job |
 |---|---|
-| `fetcher` | Reads the feeds every hour, and the support dates once a day |
+| `fetcher` | Reads the feeds every hour and when you press Refresh, and the support dates once a day |
 | `matcher` | Finds tools and CVE numbers, adds the facts from CISA, EPSS and NVD, groups items into stories. Several copies can run |
-| `api` | Gives stories, tools and support dates to the pages. It only reads |
+| `api` | Gives stories, tools and support dates to the pages. It only reads, and passes a refresh on to `fetcher` |
 | `web` | The pages, in React and TypeScript |
 | `db` | PostgreSQL, which is also the job queue |
 

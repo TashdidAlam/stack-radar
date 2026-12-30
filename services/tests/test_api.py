@@ -193,6 +193,9 @@ def test_the_api_works_as_that_user(database, client, filled, monkeypatch):
     monkeypatch.setenv("DATABASE_URL", reader_url(database))
     for path in ("/api/stories", "/api/tools", "/api/sources", "/health"):
         assert client.get(path).status_code == 200
+    # NOTIFY writes nothing, so the read-only user may send it.
+    headers = {"X-Stack-Radar": "refresh"}
+    assert client.post("/api/refresh", headers=headers).status_code == 202
 
 
 class Switch:
