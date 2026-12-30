@@ -16,6 +16,41 @@ OpenTelemetry: CC-BY-4.0, https://spdx.org/licenses/CC-BY-4.0 (source: https://c
 PHP: CC-BY-SA-4.0, https://spdx.org/licenses/CC-BY-SA-4.0 (source: https://php.net/download-logos.php)
 Rust: CC-BY-SA-4.0, https://spdx.org/licenses/CC-BY-SA-4.0 (source: https://www.rust-lang.org)
 
+===== News and data =====
+Headlines and links belong to the websites named beside them. Stack Radar shows no article text
+on the public page and no pictures anywhere.
+
+Facts about security holes:
+CVE records: Copyright (c) 1999-2026, The MITRE Corporation. CVE is a trademark of MITRE. MITRE
+grants a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license
+to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense, and
+distribute CVE. Any copy made for such purposes is authorized provided that it reproduces MITRE's
+copyright designation and this license. https://www.cve.org/Legal/TermsOfUse
+NVD: This product uses the NVD API but is not endorsed or certified by the NVD.
+CISA Known Exploited Vulnerabilities: CC0 1.0. Stack Radar is not endorsed by CISA.
+EPSS: the Exploit Prediction Scoring System of FIRST, https://www.first.org/epss/
+GitHub Advisory Database: CC BY 4.0, https://github.com/advisories
+
+Websites whose text is under a licence (their headlines are shown unchanged):
+CC BY 4.0: Kubernetes, Node.js, Go, Google Cloud release notes. https://creativecommons.org/licenses/by/4.0/
+CC BY 3.0: CNCF. https://creativecommons.org/licenses/by/3.0/
+CC BY-SA 4.0: LWN. https://creativecommons.org/licenses/by-sa/4.0/
+CC BY-NC-SA 4.0: SANS Internet Storm Center. https://creativecommons.org/licenses/by-nc-sa/4.0/
+CC BY-NC-SA 3.0: Python. https://creativecommons.org/licenses/by-nc-sa/3.0/
+Rust (Apache-2.0 or MIT): https://www.rust-lang.org/policies/licenses
+Debian: https://www.debian.org/license
+TechCrunch: https://techcrunch.com/rss-terms-of-use/
+
+Support dates and newest versions: https://endoflife.date, under this licence:
+
+Copyright 2020 endoflife.date contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
 ===== Devicon =====
 The MIT License (MIT)
 

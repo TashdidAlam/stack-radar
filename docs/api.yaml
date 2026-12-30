@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Stack Radar API
-  version: 2.3.0
+  version: 2.4.0
   description: |
     Reads only, apart from the signal of the refresh button. The rules behind the values are in docs/spec.md.
 
@@ -20,6 +20,9 @@ info:
 
     All text is plain text and comes from other sites. Show it as text, never
     as HTML. All times are UTC.
+
+    The public link has no API. A scheduled run writes the answers into one
+    file, `data.json`, in the form of the schema `PublicFile`.
 servers:
   - url: /
 
@@ -276,6 +279,74 @@ components:
               message: The data is not available right now.
 
   schemas:
+    PublicFile:
+      type: object
+      description: >-
+        `data.json` of the public link (docs/spec.md, rules 68 to 73), written by
+        `python -m api.export`. No path of the API answers with it. In it every
+        `snippet` of an item and every `note` of an incident is empty.
+      required: [exported_at, status, stories, tools, posts, providers, notices, left_out]
+      properties:
+        exported_at:
+          type: string
+          format: date-time
+        status:
+          $ref: '#/components/schemas/SourceStatus'
+        stories:
+          type: array
+          items:
+            $ref: '#/components/schemas/Story'
+        tools:
+          type: array
+          items:
+            $ref: '#/components/schemas/Tool'
+        posts:
+          type: array
+          items:
+            $ref: '#/components/schemas/Post'
+        providers:
+          type: array
+          items:
+            $ref: '#/components/schemas/Provider'
+        notices:
+          type: array
+          items:
+            $ref: '#/components/schemas/Notice'
+        left_out:
+          type: object
+          description: What the public run does not read (rule 70).
+          required: [news, notices, status]
+          properties:
+            news:
+              type: array
+              description: Names of the news websites.
+              items:
+                type: string
+            notices:
+              type: array
+              description: Names of those among them that announce switch-offs.
+              items:
+                type: string
+            status:
+              type: array
+              description: Status pages.
+              items:
+                type: object
+                required: [id, name, page, tools]
+                properties:
+                  id:
+                    type: string
+                  name:
+                    type: string
+                  page:
+                    type: [string, 'null']
+                    format: uri
+                    pattern: '^https://'
+                  tools:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ToolId'
+
     Error:
       type: object
       required: [error]

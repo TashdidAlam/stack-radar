@@ -1,7 +1,9 @@
 // Today: the list on the left, sorted by when, the radar on the right, and what is new below.
 import { useState } from 'react'
 import type { Provider, Status, Story, Tool } from './api'
+import type { LeftOut } from './publicPage'
 import { Icon, NewsRow, TodoRow, go, type RowActions } from './parts'
+import { PUBLIC } from './publicPage'
 import { Radar } from './radar'
 import { canSave, type Saved } from './saved'
 import { RINGS, storyTodo, todos, toolNames, type Todo } from './todo'
@@ -25,6 +27,8 @@ export interface Freshness {
   /** Set if the last update failed: since when the page shows what it has. */
   stale: number | null
   retry: () => void
+  /** Only on the public page: what it doesn't read. */
+  leftOut?: LeftOut
 }
 
 /** What was not checked (rule 32). Never empty if the last update failed. */
@@ -94,7 +98,7 @@ function answer(all: Todo[], open: Todo[], putOff: number, chosen: Map<string, s
   if (incomplete) return { title: 'Nothing found for your tools so far, but not everything was checked', text: '' }
   if (mine) return { title: 'Nothing urgent today', text: `${count(mine, 'story', 'stories')} about your tools, none with a security hole.` }
   const feeds = status!.sources.filter(s => s.kind === 'news').length
-  return { title: 'Nothing affects your tools', text: `All ${feeds} news sources were read.` }
+  return { title: 'Nothing affects your tools', text: `All ${feeds} news sources ${PUBLIC ? 'of this public page ' : ''}were read.` }
 }
 
 /** A mute never makes the sentence at the top say more than we know. */
@@ -111,15 +115,17 @@ function StatusLine({ providers, chosen }: { providers: Provider[] | null; chose
   const mine = mineProviders(providers ?? [], chosen)
   const down = mine.filter(p => current(p).length)
   const old = mine.filter(p => p.state === 'incident' && !current(p).length)
-  const unknown = mine.filter(p => p.state === 'unknown')
+  const unknown = mine.filter(p => p.state === 'unknown' && !p.left_out)
+  const out = mine.filter(p => p.left_out)
   const names = (of: Provider[]) => list(of.map(p => p.name))
   const text = !providers ? 'The status of your providers is unknown.'
     : down.length ? `${names(down)} ${down.length === 1 ? 'reports' : 'report'} an open problem.`
     : old.length ? `${names(old)} ${old.length === 1 ? 'lists' : 'list'} an older problem as open.`
     : unknown.length ? `The status of ${names(unknown)} is unknown.`
+    : out.length ? `This page does not check the status of ${names(out)}.`
     : mine.length ? `No open problem at ${names(mine)}.`
     : 'No status page belongs to your tools.'
-  const shape = !providers || (!down.length && unknown.length) ? 'unknown' : down.length || old.length ? 'high' : undefined
+  const shape = !providers || (!down.length && (unknown.length || out.length)) ? 'unknown' : down.length || old.length ? 'high' : undefined
   return (
     <p className="status-line">
       {shape && <Icon shape={shape} />}
@@ -198,7 +204,7 @@ export function Today(props: Lists & Freshness & { since: number; first: boolean
         </div>
         <Radar todos={open} selected={selected} onOpen={onOpen} unread={[
           ...([...chosen.keys()].some(id => tools.get(id)!.has_versions && !tools.get(id)!.versions.length) ? [1, 2] : []),
-          ...(providers ? [] : [3]),
+          ...(!providers || mineProviders(providers, chosen).some(p => p.left_out) ? [3] : []),
         ]} />
       </div>
 

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- The radar of Today. The drawing stays inside the circle that a phone may not cut off. -->
+  <rect width="512" height="512" fill="#191b1d"/>
+  <path d="M256 256h176a176 176 0 0 0-23.6-88z" fill="#eceeef" opacity=".18"/>
+  <g fill="none" stroke="#63686c" stroke-width="12">
+    <circle cx="256" cy="256" r="176"/>
+    <circle cx="256" cy="256" r="112"/>
+    <circle cx="256" cy="256" r="48"/>
+    <path d="M80 256h352M256 80v352"/>
+  </g>
+  <path d="M168 132l44 44-44 44-44-44z" fill="#ff8d82"/>
+  <path d="M338 298l36 62h-72z" fill="#ffb068"/>
+  <circle cx="256" cy="256" r="18" fill="#eceeef"/>
+</svg>
