@@ -473,11 +473,12 @@ test('a screen reader gets names and roles', async ({ page, context, api }) => {
   await page.goto('/')
   await expect(page.locator('main')).toMatchAriaSnapshot(`
     - heading "1 thing to do now" [level=1]
-    - heading "Now 1" [level=2]
-    - list:
-      - listitem:
-        - button "One hole You use Kubernetes · High risk Kubernetes"
-        - button /Done.+One hole/
+    - region "Things to do":
+      - heading "Now 1" [level=2]
+      - list:
+        - listitem:
+          - button "One hole You use Kubernetes · High risk Kubernetes"
+          - button /Done.+One hole/
   `)
   await expect(page.getByRole('img', { name: /^Radar: 1 security story/ })).toBeVisible()
   await row(page, 'One hole').locator('.open').click()

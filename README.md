@@ -1,6 +1,6 @@
 # stack-radar
 
-A news portal for security, AI and cloud news. You tell it which tools you use, and it answers one question first: does any of today's news affect me? It uses no AI model and no paid service. A team of AI agents built version 1. Version 2.0 is planned in [docs/brief.md](docs/brief.md).
+A news portal for security, AI and cloud news. You tell it which tools you use, and it answers one question first: does any of today's news affect me? It uses no AI model and no paid service. A team of AI agents built version 1. Version 2.0 was built with Claude, in pull requests that the owner merged. What it has to do is in [docs/brief.md](docs/brief.md) and [docs/spec.md](docs/spec.md).
 
 ## What it does
 
@@ -10,6 +10,7 @@ A news portal for security, AI and cloud news. You tell it which tools you use, 
 - You choose your tools from a list of 95, in groups with logos or with ready-made sets, and a version where it matters. The choice stays in your browser. A link can carry it to another one.
 - The first page, Today, shows what to do now, this week and later, as a list and as a radar. It covers stories about your tools, open problems at your providers, support that ends soon and new patches.
 - The page updates itself, has a Refresh button and catches up after the computer wakes from sleep. It has a light and a dark theme and works on a phone.
+- Everything works with the keyboard alone, and text meets the WCAG AA contrast in both themes.
 - For a security hole it shows how severe it is, how likely an attack is, if attackers already use it, and which version fixes it, from the CVE record or else from GitHub's advisory, with a link. What it doesn't know reads "unknown".
 - You can mark a thing as done, save a story, put it off until tomorrow, or copy its facts into a ticket. News has a search, `Ctrl+K` finds any story, tool or action, and every tool has its own page.
 - The last 7 days can be copied as Markdown for a notes app. Text from other sites is escaped, so it stays text.
@@ -17,19 +18,27 @@ A news portal for security, AI and cloud news. You tell it which tools you use, 
 - The Versions page shows which of your versions soon lose support, their newest patch and the newest version, and what Azure and Databricks switch off.
 - The Status page shows open problems and planned work of AWS, Azure, Google Cloud, GitHub, Cloudflare, Claude, OpenAI, HashiCorp and GitLab, read every hour.
 
-These pictures show version 1 on Amazon EKS with real news, on 27 December 2026. The pages look different now.
+The pictures show version 2.0 on a laptop with real news, on 31 December 2026.
 
-The latest news, before any tool is chosen:
+Today, what to do first:
 
-![The news page with the latest headlines](docs/pictures/latest-news.jpg)
+![The Today page: ten things to do now, as a list and as a radar](docs/pictures/today.jpg)
 
-Choosing tools:
+One story, with the version that fixes the hole:
 
-![The list of tools, with Kubernetes, Linux and Windows chosen](docs/pictures/your-tools.jpg)
+![A security hole of Kubernetes with the fixed versions, the severity and the likelihood of an attack](docs/pictures/story.jpg)
 
-What affects you:
+The news:
 
-![Stories about the chosen tools, two high-risk holes on top](docs/pictures/affects-you.jpg)
+![The news page with the search, the filters and the latest headlines](docs/pictures/news.jpg)
+
+Your versions:
+
+![The Versions page: support of Kubernetes 1.33 has ended, PostgreSQL 16 is supported](docs/pictures/versions.jpg)
+
+On a phone, dark:
+
+<img src="docs/pictures/phone.jpg" width="390" alt="The Today page on a phone, with the radar and the bar of pages at the bottom">
 
 ## Start
 
@@ -136,6 +145,11 @@ What does not work:
 - A switch-off is found only if a headline of Azure Updates or the Databricks release notes says so. Other providers are not covered.
 - The portal does not know which patch you run, so a new patch is listed even if you have it.
 - Status pages are read once an hour. In between, the Status page can be behind.
-- The browser tests run in Chromium only. No screen reader was tried.
+- The browser tests run in Chromium only.
+- One screen reader was tried, NVDA 2026.3 with Chrome: what it says while the focus moves with the keyboard. Reading a page with its own reading keys was not tried.
+- With 1,000 stories a load of the list typically takes under a second, but the first one after a start can take longer.
+- In the story panel every missing fact of every hole reads "unknown", so one story can show the word several times.
+- The rings of the radar and the thin lines between parts have a contrast under 3:1. What the radar shows is also in the list.
+- Without a login GitHub answers 60 requests an hour from one address. When they are used up, the release feeds and GitHub's advisories are not read for a while, and the page says so.
 
 This list is not complete. More is in [the review of step 4](docs/reviews/4.md).

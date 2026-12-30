@@ -1,6 +1,7 @@
 """Which story a community post belongs to. It only adds a link to the story (rule 4)."""
 
 from datetime import timedelta
+from functools import lru_cache
 from urllib.parse import urlsplit
 
 from common.words import numbers, similarity, words
@@ -8,6 +9,8 @@ from common.words import numbers, similarity, words
 MAX_APART = timedelta(hours=48)
 
 
+# The api links the posts anew for every answer, and most addresses are the same as before.
+@lru_cache(maxsize=20_000)
 def address(url: str) -> str:
     """The same article with and without "www.", a slash at the end or http."""
     parts = urlsplit(url)

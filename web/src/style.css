@@ -75,8 +75,8 @@ footer { margin-top: 3rem; border-top: 1px solid var(--line); padding-top: 1rem;
 .ghost { height: var(--row); margin-top: .5rem; border-radius: 7px; background: var(--sunk); }
 
 /* ---------- Rows ---------- */
-.group > h2 { font-size: .875rem; color: var(--soft); padding: .35rem .5rem; display: flex; gap: .5rem; }
-.group > h2 span { font-weight: 450; }
+.group > h2 { font-size: .875rem; color: var(--soft); padding: .35rem .5rem; }
+.group > h2 span { font-weight: 450; margin-inline-start: .25rem; }
 .group + .group { margin-top: .75rem; }
 .row { position: relative; display: flex; align-items: center; min-height: var(--row); border-radius: 7px; scroll-margin: 5rem; content-visibility: auto; contain-intrinsic-size: auto 3.25rem; }
 .row:hover, .row.hot { background: var(--sunk); }
@@ -101,6 +101,11 @@ footer { margin-top: 3rem; border-top: 1px solid var(--line); padding-top: 1rem;
 .bar h2 { font-size: 1.25rem; letter-spacing: -.01em; }
 .bar p { color: var(--soft); font-size: .875rem; }
 .head + .bar, .gaps + .bar { margin-top: 0; }
+/* News: the search box and the filters share a row where the screen is wide enough. */
+.finder { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.5rem; margin-block: 1rem .75rem; }
+.finder .find { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .6rem; max-width: none; margin: 0; }
+.finder .find input { width: 14rem; }
+.finder .bar { margin: 0; padding: 0; }
 .seg { display: flex; flex-wrap: wrap; background: var(--sunk); border-radius: 7px; padding: 2px; font-size: .875rem; }
 .seg button { padding: .3rem .7rem; border-radius: 5px; font-weight: 550; }
 .seg button:hover { background: var(--pick); }
@@ -111,7 +116,7 @@ footer { margin-top: 3rem; border-top: 1px solid var(--line); padding-top: 1rem;
 .news .mark { display: flex; }
 .news .do { font-weight: 600; white-space: normal; }
 .news .read .do { font-weight: 420; color: var(--soft); }
-.news .why { font-weight: 450; color: var(--soft); font-size: .875rem; margin-inline-start: .6rem; }
+.news .why { font-weight: 450; color: var(--soft); font-size: .875rem; margin-inline-start: .35rem; }
 .fresh time { color: var(--ink); font-weight: 750; }
 .empty { padding: 1.25rem .5rem; color: var(--soft); }
 .talked, .posts .row { flex-wrap: wrap; }
@@ -121,7 +126,7 @@ footer { margin-top: 3rem; border-top: 1px solid var(--line); padding-top: 1rem;
 .talks { display: flex; flex-wrap: wrap; gap: 0 1rem; }
 .post { flex: 1; display: grid; grid-template-columns: 4.25rem minmax(0, 1fr) auto; gap: 0 .6rem; align-items: baseline; padding: .2rem .5rem; min-height: 2.25rem; }
 .post .link { font-weight: 600; }
-.post .link a { text-decoration: none; }
+.post .link a { text-decoration: none; padding-block: .15rem; }
 .post .link a:hover { text-decoration: underline; }
 .posts .under { padding-inline-start: 5.35rem; }
 .under a, .link-btn { display: inline-block; padding-block: .15rem; }
@@ -254,6 +259,7 @@ input[type=search], input[type=text], select { max-width: 100%; min-height: 2.75
 .incident span { font-size: .9375rem; }
 .status-line { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .6rem; margin: -.5rem 0 1.25rem; }
 .status-line a { font-weight: 600; }
+.status-line.narrow { display: none; }
 .label { font-weight: 650; }
 .label.l1 { color: var(--red); }
 .label.l2 { color: var(--orange); }
@@ -312,6 +318,9 @@ input[type=search], input[type=text], select { max-width: 100%; min-height: 2.75
   .shift .news-part { margin-inline-end: calc(var(--panel) - 1rem); }
 }
 @media (max-width: 999px) {
+  /* The bar of pages lies over the bottom: the browser scrolls a focused control above it. */
+  html { scroll-padding-bottom: 4.5rem; }
+  .status-line.narrow { display: flex; }
   .top { padding: .5rem .75rem; }
   .controls { margin-inline-start: 0; width: 100%; }
   .updated { margin-inline-end: auto; }

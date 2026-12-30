@@ -130,7 +130,7 @@ test('saved stories are on News, also when they are older than the news', async 
   await row(page, 'Read me').hover()
   await row(page, 'Read me').getByRole('button', { name: /^Save/ }).click()
   await page.getByRole('button', { name: 'Saved (1)' }).click()
-  await expect(page.locator('.news .do')).toHaveText(['Read me on FridayCloud newsSaved'])
+  await expect(page.locator('.news .do')).toHaveText(['Read me on Friday Cloud news Saved'])
 
   api.answers.stories = [story('Another one', 'news', [])]
   await page.reload()
@@ -231,7 +231,7 @@ test('rule 66: the page of a tool has its news, versions and incidents, and adds
   await page.goto('/#/tool/postgresql')
   await expect(h1(page)).toHaveText('PostgreSQL')
   await expect(page).toHaveTitle('PostgreSQL - Stack Radar')
-  await expect(page.locator('.news .do')).toHaveText(['PostgreSQL leaks memorySecurity news'])
+  await expect(page.locator('.news .do')).toHaveText(['PostgreSQL leaks memory Security news'])
   await expect(page.locator('.releases li')).toHaveCount(2)
   await expect(page.locator('main')).toContainText('PostgreSQL 13 is retired')
   await expect(page.getByRole('link', { name: /^Database errors/ })).toBeVisible()
@@ -418,3 +418,90 @@ for (const colorScheme of ['light', 'dark'] as const) {
     expect(await menu(page).evaluate(e => [...e.querySelectorAll('*')].filter(x => x.getBoundingClientRect().right > 391 && !x.closest('.hidden')).length)).toBe(0)
   })
 }
+
+test('step 8: with the panel open, Escape on a button it covers leaves the focus there', async ({ page, context, api }) => {
+  await choose(context, { kubernetes: '' })
+  api.answers.stories = [story('Covered story', 'high', ['kubernetes'])]
+  await page.goto('/')
+  await row(page, 'Covered story').locator('.open').click()
+  await expect(panel(page)).toBeVisible()
+  const refresh = page.getByRole('button', { name: 'Refresh' })
+  await refresh.focus()
+  await page.keyboard.press('Escape')
+  await expect(panel(page)).toHaveCount(0)
+  await expect(refresh).toBeFocused()
+})
+
+test('step 8: the menu takes back the last change, also after the note is gone', async ({ page, context, api }) => {
+  await choose(context, { kubernetes: '' })
+  api.answers.stories = [story('First story', 'high', ['kubernetes'])]
+  await page.clock.install()
+  await page.goto('/')
+  await row(page, 'First story').locator('.open').focus()
+  await page.keyboard.press('e')
+  await expect(todo(page)).toHaveCount(0)
+  // With the pointer on it, the note stays.
+  await toast(page).locator('.toast').hover()
+  await page.clock.runFor(20_000)
+  await expect(toast(page)).toContainText('Marked as done')
+  await page.mouse.move(0, 0)
+  await page.clock.runFor(7_000)
+  await expect(page.locator('.toast')).toHaveCount(0)
+  await page.keyboard.press('Control+k')
+  await option(page, 'Undo: Marked as done').click()
+  await page.clock.runFor(100)
+  await expect(todo(page)).toHaveText(['First story'])
+  await page.keyboard.press('Control+k')
+  await expect(option(page, /^Undo/)).toHaveCount(0)
+})
+
+test('step 8: on a phone, Status opens from Today also without chosen tools', async ({ page, api }) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  api.answers.stories = [story('Any story', 'news')]
+  await page.goto('/')
+  await page.locator('main').getByRole('link', { name: 'Status page' }).click()
+  await expect(h1(page)).toHaveText('Is it me or the cloud?')
+})
+
+test('step 8: on a phone, no control with the focus stays behind the bar of pages', async ({ page, context, api }) => {
+  await page.setViewportSize({ width: 390, height: 640 })
+  await choose(context, { kubernetes: '' })
+  api.answers.posts = Array.from({ length: 30 }, (_, n) => ({
+    id: `hackernews:${n}`, headline: `Post ${n}`, url: `https://news.example/${n}`, story_id: null, posted_at: ago(2),
+    points: 200, popular: true, tools: [],
+    discussions: [{ source_id: 'hackernews', source_name: 'Hacker News', url: `https://news.ycombinator.com/item?id=${n}`, points: 200, comments: 3 }],
+  }))
+  await page.goto('/#/community')
+  await expect(page.locator('main .row').first()).toBeVisible()
+  const top = (await page.locator('header nav').boundingBox())!.y
+  for (let i = 0; i < 70; i++) {
+    await page.keyboard.press('Tab')
+    const box = await page.evaluate(() => {
+      const e = document.activeElement!
+      return e.closest('header nav') ? null : e.getBoundingClientRect().bottom
+    })
+    if (box !== null) expect(box, `tab ${i}`).toBeLessThanOrEqual(top + 1)
+  }
+})
+
+test('step 8: a screen reader gets separate words, a named list and hears an undo', async ({ page, context, api }) => {
+  await choose(context, { kubernetes: '' })
+  api.answers.stories = [story('A hole in the cluster', 'high', ['kubernetes'])]
+  await page.goto('/')
+  await expect(page.getByRole('region', { name: 'Things to do' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Now 1', exact: true })).toBeVisible()
+  await expect(page.locator('.news .open')).toHaveAccessibleName(/High risk:\s+A hole in the cluster You use Kubernetes /)
+  await row(page, 'A hole in the cluster').locator('.open').focus()
+  await page.keyboard.press('e')
+  await toast(page).getByRole('button', { name: 'Undo' }).click()
+  await expect(toast(page)).toHaveText('Undone')
+})
+
+test('step 8: News shows at least 12 headlines on a screen of 1160 by 955', async ({ page, context, api }) => {
+  await page.setViewportSize({ width: 1160, height: 955 })
+  await choose(context, { kubernetes: '' })
+  api.answers.stories = Array.from({ length: 30 }, (_, n) => story(`Headline ${n}`, 'news', [], { hours: n / 10 }))
+  await page.goto('/#/news')
+  await expect(page.locator('.news .row').first()).toBeVisible()
+  await expect(page.locator('.news .row').nth(11)).toBeInViewport({ ratio: 1 })
+})

@@ -21,4 +21,4 @@ COPY services/matcher matcher
 COPY services/api api
 ENV PATH=/app/venv/bin:$PATH
 USER 10001:10001
-CMD ["uvicorn", "api.app:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "api.app:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]

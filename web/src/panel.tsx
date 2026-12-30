@@ -217,7 +217,7 @@ export function Panel({ todo, story, tools, chosen, mine, entry, kept, onDone, o
         </>
       )}
       {story && !story.cves.length && n === 2 && (
-        <p><b>No security hole named.</b> Without a CVE number, the fixed version, severity, likelihood and attacks are <Unknown />.</p>
+        <p><b>No security hole named.</b> Without a CVE number, no fixed version is known, and there are no facts on severity, likelihood or attacks.</p>
       )}
       {story && story.discussions.length > 0 && (
         <>

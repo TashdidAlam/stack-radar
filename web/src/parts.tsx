@@ -118,17 +118,20 @@ export function NewsRow(props: RowActions & { story: Story; why: string; todo?: 
           {n < 4 && (
             <>
               <Icon shape={(['exploited', 'high', 'unknown', 'plan'] as const)[n]} />
-              <span className="hidden">{LABELS[n]}: </span>
+              <span className="hidden">{LABELS[n]}:{'\u00a0'}</span>
             </>
           )}
         </span>
+        {/* The spaces keep the words apart for a screen reader. */}
+        {' '}
         <span className="do">
           {first.headline}
-          {why && <span className="why">{why}</span>}
-          {todo?.done && <span className="why">Done</span>}
-          {todo?.later && <span className="why">Hidden until tomorrow</span>}
-          {Object.hasOwn(kept, story.id) && <span className="why">Saved</span>}
+          {why && <>{' '}<span className="why">{why}</span></>}
+          {todo?.done && <>{' '}<span className="why">Done</span></>}
+          {todo?.later && <>{' '}<span className="why">Hidden until tomorrow</span></>}
+          {Object.hasOwn(kept, story.id) && <>{' '}<span className="why">Saved</span></>}
         </span>
+        {' '}
         <span className="src">
           {first.source_name}
           {story.items.length > 1 && ` +${story.items.length - 1}`}
