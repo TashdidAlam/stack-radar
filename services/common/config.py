@@ -180,9 +180,37 @@ FACT_NAMES = {
 }
 
 
-def sources() -> dict:
+# The public link reads only websites whose terms allow showing their headlines, or say nothing
+# against it (all read on 31 Dec 2026). Everything else is left out, also a website whose terms
+# could not be read, and a new one until somebody has read them. The reasons are in docs/spec.md.
+PUBLIC = frozenset(
+    """
+    sans-isc kubernetes-cve debian-security krebs schneier project-zero talos
+    google-ai deepmind simonwillison techmeme techcrunch-ai
+    lwn kubernetes-blog cncf gcp-releases postgresql-news python-blog go-blog rust-blog
+    nodejs-releases kubernetes-releases terraform-releases argocd-releases helm-releases
+    grafana-releases claudecode-releases
+    github-status gcp-status
+    hackernews lobsters
+""".split()
+)
+LISTS = ("news", "status", "community")
+
+
+def public_only() -> bool:
+    return os.environ.get("PUBLIC_ONLY") == "1"
+
+
+def all_sources() -> dict:
     path = os.environ.get("SOURCES_FILE")
     if not path:
         return BRIEF
     with open(path, encoding="utf-8") as file:
         return yaml.safe_load(file)
+
+
+def sources() -> dict:
+    found = all_sources()
+    if not public_only():
+        return found
+    return found | {kind: [s for s in found.get(kind, []) if s["id"] in PUBLIC] for kind in LISTS}

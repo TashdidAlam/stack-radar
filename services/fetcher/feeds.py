@@ -20,6 +20,10 @@ MAX_HEADLINE = 300
 MAX_SNIPPET = 200
 MAX_MARKUP = 500_000  # characters of one field that are cleaned
 MAX_URL = 2000
+# CVE numbers that one item and one read of a feed can add. A kernel notice names hundreds;
+# without a limit one hostile feed makes the answers of the API too large for a browser.
+MAX_ITEM_CVES = 2000
+MAX_FEED_CVES = 5000
 BLOCK_TAGS = {"address", "article", "blockquote", "br", "dd", "div", "dt", "h1", "h2", "h3",
               "h4", "h5", "h6", "hr", "li", "ol", "p", "pre", "section", "table", "td", "th",
               "tr", "ul"}  # fmt: skip
@@ -204,6 +208,23 @@ def _entry(element) -> Entry | None:
 
     cves = find_cves(*texts, *(strip_markup(t) for t in texts if "<" in t))
     return Entry(key, headline, snippet, url, date, cves, find_cves(headline, snippet))
+
+
+def limit_cves(entries: list[Entry]) -> None:
+    """Numbers in the headline or snippet stay first, then the newest."""
+    left = MAX_FEED_CVES
+    for entry in entries:
+        if len(entry.cves) > min(left, MAX_ITEM_CVES):
+            shown = set(entry.shown_cves)
+            rest = sorted(set(entry.cves) - shown, key=_cve_order, reverse=True)
+            room = max(0, min(left, MAX_ITEM_CVES) - len(shown))
+            entry.cves = sorted(shown.union(rest[:room]))
+        left = max(0, left - len(entry.cves))
+
+
+def _cve_order(cve: str) -> tuple[int, int]:
+    _, year, number = cve.split("-")
+    return int(year), int(number)
 
 
 def drop_background_cves(

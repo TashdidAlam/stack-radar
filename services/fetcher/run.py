@@ -152,6 +152,7 @@ def read_feed(feed: dict, tools: list[Tool]) -> None:
                 entries = releases.parse(answer.body, feed["product"], feed["repository"])
             else:
                 entries = feeds.parse(answer.body, feed.get("prefix", ""))
+            feeds.limit_cves(entries)
             if feed["topic"] != "security":
                 seen = conn.execute(
                     "SELECT feed_key, first_seen_at FROM items WHERE source_id = %s", [feed["id"]]
@@ -194,7 +195,11 @@ def _remember(conn: psycopg.Connection, source: str, answer) -> None:
 def clean_up(conn: psycopg.Connection) -> None:
     """Old posts, and what belongs to feeds that are no longer read."""
     conn.execute("DELETE FROM discussions WHERE posted_at < now() - %s", [KEEP])
-    for table in ("incidents", "notices"):
+    # What a website sent before it was taken off the public page goes at once.
+    tables = ["incidents", "notices"]
+    if config.public_only():
+        tables += ["items", "discussions"]
+    for table in tables:
         conn.execute(
             f"DELETE FROM {table} WHERE source_id NOT IN (SELECT id FROM sources WHERE active)"
         )

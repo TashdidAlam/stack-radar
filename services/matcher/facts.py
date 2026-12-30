@@ -292,6 +292,14 @@ def update_advisory(conn: psycopg.Connection, template: str) -> None:
         db.record(conn, "ghsa", None)
 
 
+def due(conn: psycopg.Connection) -> bool:
+    """True while a fact can be asked for now. GitHub's advisories don't count: one every
+    90 seconds is a trickle that no single run waits for."""
+    epss = f"SELECT 1 FROM cve_facts WHERE epss_next <= now() AND cve IN ({SHOWN}) LIMIT 1"
+    picks = [epss, _pick("cve_facts", "nvd_next"), _pick("fixes", "record_next")]
+    return any(conn.execute(query).fetchone() for query in picks)
+
+
 def update(conn: psycopg.Connection, sources: dict) -> None:
     """Whatever is due now."""
     update_cisa(conn, sources["cisa"])

@@ -21,8 +21,9 @@ RESOLVED = ("resolved", "completed", "complete", "postmortem")
 PLANNED = ("scheduled", "in progress", "verifying", "maintenance")
 
 AWS_REGION = re.compile(r"[a-z]{2}(?:-gov)?-[a-z]+-[0-9]$")
-STRONG = re.compile(r"<strong>\s*([^<]{1,80}?)\s*</strong>(.*?)(?:</p>|$)", re.DOTALL)
-BOLD = re.compile(r"<b>\s*Status:\s*([^<]{1,200}?)\s*</b>(.*?)(?:<b>|$)", re.DOTALL)
+# No two parts that can both take the same spaces: a long run of them would take hours.
+STRONG = re.compile(r"<strong>([^<]{1,200})</strong>(.*?)(?:</p>|$)", re.DOTALL)
+BOLD = re.compile(r"<b>\s*Status:([^<]{1,200})</b>(.*?)(?:<b>|$)", re.DOTALL)
 GOOGLE_PATH = re.compile(r"incidents/[A-Za-z0-9]{1,60}")
 STATUSIO_ID = re.compile(r"[a-f0-9]{1,40}")
 

@@ -1,4 +1,5 @@
 // The answers of docs/api.yaml, as far as the app reads them.
+import { PUBLIC, loadPublic, type LeftOut } from './publicPage'
 
 export type Topic = 'security' | 'ai' | 'cloud'
 export type Urgency = 'exploited' | 'high' | 'unknown' | 'lower' | 'news'
@@ -139,6 +140,8 @@ export interface Provider {
   checked_at: string | null
   current: boolean
   incidents: Incident[]
+  /** Only on the public page: this status page is not read there. */
+  left_out?: boolean
 }
 /** A headline that says something is switched off. */
 export interface Notice {
@@ -162,6 +165,8 @@ export interface Data {
   providers: Provider[] | null
   /** Null if /api/notices did not answer. */
   notices: Notice[] | null
+  /** Only on the public page: what it doesn't read. */
+  leftOut?: LeftOut
 }
 
 /** Fails on anything but a good answer, so that an error never looks like an empty list. */
@@ -187,6 +192,7 @@ export async function askRefresh(): Promise<{ at: string; due: number }> {
 
 /** `answered` gets the status even if the rest fails. */
 export async function load(answered: (status: Status) => void): Promise<Data> {
+  if (PUBLIC) return loadPublic()
   // /api/stories is asked only after /api/sources has answered or failed (docs/api.yaml).
   const status = await get<Status>('/api/sources', 'sources').catch(() => null)
   const [{ stories }, { tools }, posts, providers, notices] = await Promise.all([

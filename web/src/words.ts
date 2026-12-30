@@ -115,8 +115,13 @@ export const current = (p: Provider) => p.incidents.filter(i => i.state === 'ope
 export function statusGaps(providers: Provider[] | null, chosen: Map<string, string>): string[] {
   if (!chosen.size) return []
   if (!providers) return ['The status pages of your providers could not be loaded.']
-  const unknown = mineProviders(providers, chosen).filter(p => p.state === 'unknown').map(p => p.name)
-  return unknown.length ? [`The status of ${list(unknown)} is unknown: the status page could not be read.`] : []
+  const mine = mineProviders(providers, chosen).filter(p => p.state === 'unknown')
+  const unknown = mine.filter(p => !p.left_out).map(p => p.name)
+  const out = mine.filter(p => p.left_out).map(p => p.name)
+  return [
+    ...(unknown.length ? [`The status of ${list(unknown)} is unknown: the status page could not be read.`] : []),
+    ...(out.length ? [`This public page does not read the status of ${list(out)}.`] : []),
+  ]
 }
 
 /** A patch is new this long. */

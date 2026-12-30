@@ -44,8 +44,10 @@ const isMark = (x: unknown): x is Mark => isRecord(x) && LEVELS.includes(x.urgen
 const only = <T,>(x: unknown, is: (value: unknown) => boolean) =>
   Object.fromEntries(Object.entries(isRecord(x) ? x : {}).filter(e => is(e[1]))) as Record<string, T>
 const isPut = (x: unknown) => isRecord(x) && typeof x.until === 'string' && (typeof x.mark === 'string' || isMark(x.mark))
+/** A time as keep() writes it. Any other makes the date in the list of saved stories fail. */
+const isTime = (x: unknown) => typeof x === 'string' && /^\d{4}-\d\d-\d\dT/.test(x) && !Number.isNaN(Date.parse(x))
 const isKept = (x: unknown) =>
-  isRecord(x) && [x.headline, x.url, x.source, x.at].every(v => typeof v === 'string') &&
+  isRecord(x) && [x.headline, x.url, x.source].every(v => typeof v === 'string') && isTime(x.at) &&
   Array.isArray(x.tools) && x.tools.every(v => typeof v === 'string')
 
 /** Takes only what has the right form. */

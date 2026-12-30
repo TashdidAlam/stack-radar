@@ -52,6 +52,24 @@ Or put the line `WEB_PORT=9080` in a file named `.env` next to `docker-compose.y
 
 The containers don't renew themselves. After an update, run `git pull` and then `docker compose up --build -d`. The database keeps its data.
 
+## The public link
+
+A free copy on GitHub Pages that anyone can open. It is off until the owner switches it on.
+
+- A workflow reads the websites every 3 hours and publishes the pages with one file of data. There is no server.
+- It reads fewer websites than your own copy: 27 of the 64 news feeds and 2 of the 9 status pages. The others don't allow their headlines there, or their terms could not be read ([rule 70](docs/spec.md)). The page names what it leaves out.
+- It shows headline, website, date and link, never text from an article.
+- Your choice of tools stays in your browser.
+- It can be installed on a phone, from the browser's menu.
+
+To switch it on: in the repository settings, set **Pages** > **Source** to **GitHub Actions**, add the Actions variable `PUBLIC_LINK` with the value `on`, and start the workflow **Public link** once by hand. To switch it off, delete the variable and unpublish the site under **Pages**.
+
+Before switching it on, know that:
+
+- GitHub's terms keep Actions for building, testing and publishing a software project. Whether a run every 3 hours that reads news counts is not certain.
+- GitHub may start scheduled runs late or skip them, and stops them after 60 days without a change to the repository. The page then says that its news is out of date.
+- All pages under one `github.io` address share what the browser stores, so another of your pages there could read or change the choice of tools.
+
 ## How it is built
 
 | Part | Job |
@@ -100,7 +118,9 @@ Not fully proven, of the "Done means" list of version 1:
 
 What does not work:
 
-- There is no public address and no load balancer. The portal on EKS opens only through the tunnel, with the owner's AWS login.
+- The portal on EKS has no public address and no load balancer. It opens only through the tunnel, with the owner's AWS login.
+- The public link reads less than half of the news feeds, and shows no switch-offs.
+- Installed on a phone, the app still needs a connection.
 - Two sites about the same news often stay two cards. The rules are strict: two cards are better than one wrong card.
 - A tool is found only by its name in the headline or the short text. "Amazon ECS" doesn't count as AWS. Go, Rust, React, Helm and Snowflake are also normal words, so some of their news is missed.
 - Some words fool it: "Sonnet 4-bay" counts as Claude, "Maya codex" as OpenAI.
@@ -111,7 +131,7 @@ What does not work:
 - A CVE that a story names only in passing can make an attack story "Lower risk".
 - A post about a new version can lose a warning: if it names an attacked hole from an earlier year only far down, with no warning word, the hole is not taken.
 - If `fetcher` is stopped by force in its first run, feeds can read "not read yet" for up to an hour.
-- There is no limit on tool names or CVE numbers in one item. A hostile headline with hundreds of tool names alarms most readers and can hide the real headline about the same hole.
+- There is no limit on tool names in one item. A hostile headline with hundreds of tool names alarms most readers and can hide the real headline about the same hole.
 - Windows versions show as internal names.
 - A switch-off is found only if a headline of Azure Updates or the Databricks release notes says so. Other providers are not covered.
 - The portal does not know which patch you run, so a new patch is listed even if you have it.

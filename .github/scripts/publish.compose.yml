@@ -1,0 +1,10 @@
+# One run of the public link (publish-collect.sh): only the websites that may be published are
+# read and answered.
+x-public: &public
+  environment:
+    PUBLIC_ONLY: "1"
+
+services:
+  fetcher: *public
+  matcher: *public
+  api: *public
