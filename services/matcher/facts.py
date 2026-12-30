@@ -1,4 +1,5 @@
-"""The urgency data: the CISA list, EPSS and NVD.
+"""The urgency data and the fixed versions: the CISA list, EPSS, NVD, the CVE records and
+GitHub's advisories.
 
 Every step first takes its turn in the database, so several copies of matcher
 don't ask twice, and no transaction stays open while a source is asked. A turn
@@ -12,9 +13,11 @@ import math
 from datetime import date, timedelta
 
 import psycopg
+from psycopg.types.json import Jsonb
 
 from common import db
 from common.download import Failure, download
+from matcher import records
 
 CLAIM = timedelta(seconds=45)  # a download takes 30 at most
 CISA_EVERY = timedelta(hours=6)
@@ -26,6 +29,14 @@ NVD_UNKNOWN_EVERY = timedelta(hours=6)
 NVD_INTERVAL = timedelta(seconds=6.5)  # without a key: 5 requests in 30 seconds
 NVD_REFUSED_PAUSE = timedelta(seconds=60)
 RETRY = timedelta(minutes=10)  # a source did not answer
+RECORD_EVERY = timedelta(days=7)
+RECORD_AGAIN = timedelta(hours=12)  # while no fixed version is named
+RECORD_MISSING = timedelta(hours=6)  # the record is not published yet
+RECORD_INTERVAL = timedelta(seconds=1)
+ADVISORY_EVERY = timedelta(days=1)
+# GitHub allows 60 requests an hour without a login, and the releases need some of them.
+ADVISORY_INTERVAL = timedelta(seconds=90)
+ADVISORY_REFUSED_PAUSE = timedelta(minutes=30)
 
 log = logging.getLogger("facts")
 
@@ -163,16 +174,20 @@ def nvd_score(data: dict, cve: str) -> float | None:
     return max(scores)[2] if scores else None
 
 
+def _pick(table: str, due: str, where: str = "true") -> str:
+    """The next hole to ask about. One notice can name thousands and a source answers one at a
+    time, so those never asked come first, and among them those of items that name few."""
+    return f"""SELECT f.cve FROM {table} f JOIN (
+                   SELECT c AS cve, min(cardinality(cves)) AS size FROM items, unnest(cves) AS c
+                   WHERE item_time >= now() - interval '14 days' AND story_id IS NOT NULL
+                   GROUP BY c) s USING (cve)
+               WHERE f.{due} <= now() AND {where}
+               ORDER BY f.{due} > 'epoch', s.size, f.{due}, f.cve DESC
+               LIMIT 1 FOR UPDATE OF f SKIP LOCKED"""
+
+
 def update_nvd(conn: psycopg.Connection, template: str) -> None:
-    # One notice can name thousands of holes and NVD answers one every few seconds. So those
-    # never asked come first, and among them those of items that name few.
-    pick = """SELECT f.cve FROM cve_facts f JOIN (
-                  SELECT c AS cve, min(cardinality(cves)) AS size FROM items, unnest(cves) AS c
-                  WHERE item_time >= now() - interval '14 days' AND story_id IS NOT NULL
-                  GROUP BY c) s USING (cve)
-              WHERE f.nvd_next <= now()
-              ORDER BY f.nvd_next > 'epoch', s.size, f.nvd_next, f.cve DESC
-              LIMIT 1 FOR UPDATE OF f SKIP LOCKED"""
+    pick = _pick("cve_facts", "nvd_next")
     if not conn.execute(pick).fetchone() or not _take_turn(conn, "nvd", NVD_INTERVAL):
         return
     row = conn.execute(
@@ -205,8 +220,85 @@ def update_nvd(conn: psycopg.Connection, template: str) -> None:
         db.record(conn, "nvd", None)
 
 
+def _claim(
+    conn: psycopg.Connection, source: str, pause: timedelta, due: str, where: str = "true"
+) -> str | None:
+    """Takes the turn of a source and the next hole of the table fixes, or None."""
+    pick = _pick("fixes", due, where)
+    if not conn.execute(pick).fetchone() or not _take_turn(conn, source, pause):
+        return None
+    row = conn.execute(
+        f"UPDATE fixes SET {due} = now() + %s WHERE cve = ({pick}) RETURNING cve", [CLAIM]
+    ).fetchone()
+    return row and row["cve"]
+
+
+def _failed(conn, source: str, cve: str, failure: Failure, due: str, pause: timedelta) -> None:
+    log.warning("%s failed for %s: %s", source, cve, failure)
+    with conn.transaction():
+        db.record(conn, source, failure.reason)
+        if failure.status in (403, 429):
+            _wait(conn, source, pause)
+        conn.execute(f"UPDATE fixes SET {due} = now() + %s WHERE cve = %s", [RETRY, cve])
+
+
+def update_record(conn: psycopg.Connection, template: str) -> None:
+    """The CVE record: the score, and the fixed versions. What was read before stays."""
+    cve = _claim(conn, "cve", RECORD_INTERVAL, "record_next")
+    if not cve:
+        return
+    try:
+        score, answer, rejected = records.parse_record(_json(template.format(cve=cve)), cve)
+    except Failure as failure:
+        if failure.status != 404:
+            _failed(conn, "cve", cve, failure, "record_next", NVD_REFUSED_PAUSE)
+            return
+        # Reserved, not published yet. The source is fine.
+        with conn.transaction():
+            conn.execute(
+                "UPDATE fixes SET record_next = now() + %s WHERE cve = %s", [RECORD_MISSING, cve]
+            )
+            db.record(conn, "cve", None)
+        return
+    named = records.has_fix(answer)
+    with conn.transaction():
+        conn.execute(
+            """UPDATE fixes SET score = %s, record = %s, rejected = %s, record_read_at = now(),
+                   fixed = %s OR advisory_url IS NOT NULL, record_next = now() + %s
+               WHERE cve = %s""",
+            [score, Jsonb(answer), rejected, named, RECORD_EVERY if named else RECORD_AGAIN, cve],
+        )
+        db.record(conn, "cve", None)
+
+
+def update_advisory(conn: psycopg.Connection, template: str) -> None:
+    """GitHub's advisories, only for holes whose record names no fixed version."""
+    wanted = "f.record_read_at IS NOT NULL AND NOT f.rejected AND NOT f.fixed"
+    cve = _claim(conn, "ghsa", ADVISORY_INTERVAL, "advisory_next", wanted)
+    if not cve:
+        return
+    try:
+        url, answer = records.parse_advisories(_json(template.format(cve=cve)), cve)
+    except Failure as failure:
+        _failed(conn, "ghsa", cve, failure, "advisory_next", ADVISORY_REFUSED_PAUSE)
+        return
+    with conn.transaction():
+        conn.execute(
+            """UPDATE fixes SET advisory = %s, advisory_url = %s, fixed = %s,
+                   advisory_next = now() + %s
+               WHERE cve = %s""",
+            [Jsonb(answer), url, url is not None, ADVISORY_EVERY, cve],
+        )
+        db.record(conn, "ghsa", None)
+
+
 def update(conn: psycopg.Connection, sources: dict) -> None:
     """Whatever is due now."""
     update_cisa(conn, sources["cisa"])
     update_epss(conn, sources["epss"])
     update_nvd(conn, sources["nvd"])
+    # A deployment with its own list of sources may leave these two out.
+    if "cve" in sources:
+        update_record(conn, sources["cve"])
+    if "ghsa" in sources:
+        update_advisory(conn, sources["ghsa"])

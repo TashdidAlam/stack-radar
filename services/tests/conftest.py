@@ -77,6 +77,8 @@ def sources(feed_server, tmp_path, monkeypatch):
         cisa=f"{feed_server.url}/cisa",
         epss=f"{feed_server.url}/epss?cve={{cve}}",
         nvd=f"{feed_server.url}/nvd?cveId={{cve}}",
+        cve=f"{feed_server.url}/cve/{{cve}}",
+        ghsa=f"{feed_server.url}/ghsa?cve_id={{cve}}",
         endoflife=f"{feed_server.url}/eol",
     )
     result.feeds("a", "b", "c")

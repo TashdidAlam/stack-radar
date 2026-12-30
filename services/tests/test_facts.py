@@ -60,7 +60,16 @@ def test_all_sources_off_then_back(conn, feed_server, story):
         "exploited_since": None,
         "severity": "unknown",
         "cvss_score": None,
+        "cvss_from": None,
         "attack_probability": None,
+        "fix": {
+            "read": False,
+            "rejected": False,
+            "source": None,
+            "url": None,
+            "products": [],
+            "more": False,
+        },
     }
     feed_server.routes.update(
         {

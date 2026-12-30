@@ -56,6 +56,7 @@ nav [aria-current] { color: var(--ink); font-weight: 700; background: var(--sunk
 .controls { margin-inline-start: auto; display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; font-size: .875rem; }
 .controls button { padding: .45rem .6rem; border-radius: 6px; font-weight: 550; white-space: nowrap; }
 .controls button:hover { background: var(--sunk); }
+.controls button:disabled { cursor: default; }
 .controls [aria-pressed=true] { background: var(--sunk); font-weight: 700; }
 .updated { margin-inline-end: .5rem; color: var(--soft); font-variant-numeric: tabular-nums; }
 .updated.old { color: var(--ink); font-weight: 700; border-bottom: 2px dashed var(--unknown); }
@@ -265,6 +266,48 @@ input[type=search], input[type=text], select { max-width: 100%; min-height: 2.75
 .sources li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto) 4.5rem; align-items: center; gap: 0 .75rem; padding-block: .3rem; border-bottom: 1px solid var(--line); }
 .sources .mute { justify-self: end; }
 
+/* ---------- Saved, fixed versions, the week and the page of a tool ---------- */
+.older { max-width: 56rem; }
+.older li { display: flex; gap: 1rem; align-items: center; justify-content: space-between; padding: .4rem .5rem; border-bottom: 1px solid var(--line); }
+.older span span:not(.hidden) { display: block; font-size: .875rem; }
+.older li > span { display: block; }
+.fixes { margin: 0; }
+.panel .fixes li { padding: 0 0 .3rem; }
+.tool-links a { margin-inline-end: .75rem; }
+.tool-head h1 { display: flex; gap: .6rem; align-items: center; }
+.tool-head .logo { width: 1.75rem; height: 1.75rem; }
+.tool-head .actions { align-items: center; gap: 1rem; }
+.tool-page { display: block; padding: 0 .6rem .45rem; font-size: .875rem; color: var(--soft); }
+.releases, .week ul { max-width: 56rem; }
+.older li, .week li { content-visibility: auto; contain-intrinsic-size: auto 4rem; }
+/* A focused link must not end up under the bar at the bottom of a phone. */
+.older button, .older a, .week a, .releases a, .tool-links a, .tool-page, .copy-text textarea { scroll-margin-block: 5rem; }
+.releases li, .week li { padding: .5rem; border-bottom: 1px solid var(--line); }
+.releases li.on { background: var(--pick); border-radius: 7px; }
+.week li span:not(.hidden) { display: block; font-size: .875rem; }
+.week li > a { display: inline-block; margin-inline-end: 1rem; }
+.week li > a + a, .week li .soft + a { font-size: .875rem; }
+.week .empty { padding-block: .5rem; }
+.part-sub { margin: 1.25rem .5rem 0; font-size: 1rem; }
+.copy-text { display: grid; gap: .35rem; margin-top: .5rem; max-width: 56rem; }
+.copy-text textarea { width: 100%; padding: .6rem .7rem; border-radius: 7px; border: 1px solid var(--control); background: var(--raised); color: var(--ink); font: .875rem/1.45 ui-monospace, monospace; resize: vertical; }
+
+/* ---------- The menu of Ctrl+K, and copying by hand ---------- */
+.menu { width: min(36rem, calc(100vw - 1.5rem)); max-height: min(32rem, calc(100dvh - 4rem)); margin: 4rem auto auto; padding: 0; border: 1px solid var(--control); border-radius: 12px; background: var(--raised); color: var(--ink); box-shadow: 0 12px 40px #0006; overflow: hidden; overscroll-behavior: contain; }
+.menu[open] { display: flex; }
+.menu::backdrop { background: #0006; }
+.menu-box { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: .6rem; }
+.menu-top { display: flex; gap: .4rem; }
+.menu-top input { flex: 1; }
+.menu-top button { padding: .4rem .7rem; border-radius: 7px; font-weight: 600; font-size: .875rem; }
+.menu-top button:hover { background: var(--sunk); }
+.menu [role=listbox] { overflow: auto; overscroll-behavior: contain; margin-top: .4rem; }
+.menu [role=presentation] > span { display: block; padding: .5rem .6rem .15rem; font-size: .8125rem; font-weight: 700; color: var(--soft); }
+.menu [role=option] { padding: .45rem .6rem; border-radius: 6px; cursor: pointer; }
+.menu [role=option][aria-selected=true] { background: var(--pick); box-shadow: inset 3px 0 0 var(--accent); }
+.menu .actions { justify-content: flex-end; }
+.controls kbd { font: inherit; font-weight: 450; color: var(--soft); margin-inline-start: .4rem; }
+
 @media (min-width: 1000px) {
   .shift .news-part { margin-inline-end: calc(var(--panel) - 1rem); }
 }
@@ -293,7 +336,7 @@ input[type=search], input[type=text], select { max-width: 100%; min-height: 2.75
   /* A stranger's link: the name of its website stays beside it. */
   .post .src { display: block; grid-column: 2; font-size: .875rem; color: var(--soft); white-space: normal; }
   .toasts { inset-block-end: 4.5rem; }
-  .btns kbd { display: none; }
+  .btns kbd, .controls kbd { display: none; }
   nav .wide { display: none; }
   .versions dl { grid-template-columns: 7rem minmax(0, 1fr); }
   .notices li { grid-template-columns: minmax(0, 1fr); }

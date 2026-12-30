@@ -50,9 +50,10 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 |---|---|---|---|
 | Attackers use it | CISA | yes, no, unknown | every 6 hours |
 | Likelihood | EPSS | chance of an attack in the next 30 days, in percent, or unknown | every day |
-| Severity | NVD | score and word, or unknown | every 7 days; every 6 hours while NVD answers without a score; after 10 minutes if it did not answer |
+| Severity | NVD, else the CVE record | score and word, or unknown | every 7 days; every 6 hours while NVD answers without a score; after 10 minutes if it did not answer |
+| Fixed versions | CVE record, else GitHub's advisory | versions with their product and a link, or not known | rule 60 |
 
-18. Severity words by score: critical from 9.0, high from 7.0, medium from 4.0, low from 0.1, none at 0.0. If there are several scores, NVD's own come first, and others count only if NVD has none. Among those left, the newest CVSS version counts.
+18. Severity words by score: critical from 9.0, high from 7.0, medium from 4.0, low from 0.1, none at 0.0. If there are several scores, NVD's own come first, and others count only if NVD has none. Among those left, the newest CVSS version counts. If NVD gave no score at all, the score of the CVE record counts (of the organisation that published the hole first), and the page says so.
 19. **A missing fact is "unknown".** This includes: no score yet, a CVE that NVD doesn't know or has rejected, a source that didn't answer. If a source stops answering, the last known value stays.
 20. "Attackers use it: no" is only said if the CISA list was read in the last 48 hours. Otherwise it is "unknown". A "yes" stays until a newer list says otherwise.
 
@@ -99,7 +100,7 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 32. "Nothing affects your tools" is never said alone if a news source failed or was not read yet, an item is pending, the news is out of date, the status of one of the reader's providers is unknown, or the last update of the page failed. The page says which of these it is in the same place, for example "12 new items are still being checked".
 33. A story about the reader's tools, a support date that is due, an open problem and a new patch can be marked as **done**, and the mark can be taken back. What is done moves to a closed group "Done" at the end of the list on Today, with the number in it. It doesn't count for the sentence at the top and has no dot on the radar. A done story stays in the news list, marked as done. A done support date comes back when its state changes, such as from `ends_soon` to `ended`. The mark of a patch is dropped when a newer patch is out, the mark of a problem when the status page no longer lists it.
 34. A done story comes back by itself if its level is more urgent than when it was marked, or if it names a CVE that it didn't name then. A new article alone doesn't bring it back. A mark is deleted once the story is missing from a successful answer of `/api/stories`.
-35. If all stories that affect the reader are done, the page says that, not "Nothing affects your tools". Rule 32 holds here too.
+35. If all stories that affect the reader are done or put off (rule 63), the page says that, not "Nothing affects your tools". Rule 32 holds here too.
 
 ### Today page, updates and keys
 
@@ -107,7 +108,7 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 37. An open page asks for news every minute while it is visible, and when the reader comes back to it and the last try is at least a minute old. If the reader has scrolled down, new stories wait: the list stays where it is, and a line at the top says how many are new, and how many of them are about their tools.
 38. **Refresh** sends `POST /api/refresh`, which only tells `fetcher` to run. It needs the header `X-Stack-Radar: refresh`, which another website can't send, so only the portal's own page can call it. Rule 26 still holds. The page says how many stories are new, or why there are none.
 39. The radar has four sectors: security holes, end of support, new versions and outages. A sector whose data is missing says "not checked", so that an empty one never looks calm. The three rings are the groups of rule 22. Each dot stands for one thing to do, has the shape of its level and opens it. The list holds everything the radar shows.
-40. Keys: `j` and `k` go to the next and the previous row, `o` opens the original article, the status page of a problem or the release notes of a patch, `e` marks as done, `r` refreshes, `Esc` closes the story panel. They do nothing while the reader types or holds Ctrl, Alt or the Windows key.
+40. Keys: `j` and `k` go to the next and the previous row, `o` opens the original article, the status page of a problem or the release notes of a patch, `e` marks as done, `s` saves, `z` puts off until tomorrow, `/` searches, `r` refreshes, `Esc` closes the story panel. They do nothing while the reader types or holds Ctrl, Alt or the Windows key. Only `Ctrl+K`, or `Cmd+K`, works everywhere (rule 65). Everything a key does, a button and the menu of rule 65 do too.
 41. The page follows the light or dark theme of the system until the reader chooses one, and also when the system changes while it is open.
 
 ### My stack
@@ -136,6 +137,20 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 57. A provider is "Open problem" if it has an open incident with news in the last 7 days, "Older problem still open" if all its open ones are older, "No open problem" only if its page was read successfully in the last 3 hours, and else "Unknown". The Status page shows the reader's providers first, with open incidents, planned work of the next 14 days and what was fixed in the last 3 days; of the others it shows the open ones. More than 3 planned and fixed entries of one provider are folded. An open incident with recent news at a provider of one of the reader's tools is a thing to do. On a phone the Status page opens from Today.
 58. The Versions page shows for each chosen version its support (rules 24 and 25), its newest patch with date and release notes, and the newest version of the tool. A newest patch that came out in the last 14 days is a thing to do, if the version is still supported and the patch is not the first release. The portal does not know which patch the reader runs, and says so.
 59. "Switched off soon" on the Versions page lists headlines of Azure Updates and the Databricks release notes that say something is retired, deprecated or no longer supported, with the date they name. A date more than 30 days past is left out, a notice without a date is listed for 90 days. It shows the reader's tools first, and all on request.
+
+### Fixed versions
+
+60. The CVE record of every hole is read from cve.org as soon as the hole is known, at most one a second (thousands of known holes take about two hours the first time): again after 7 days, after 12 hours while it names no fixed version, and after 6 hours while it is not published. A version is **fixed** only if the record says so clearly: the hole ends before it (`lessThan`, "< 2.0"), or the version is marked as not affected from there on. `lessThanOrEqual` is the **last version with the hole**, not a fix. A commit, `*`, `5.x` or words are not a version. If the record names no fixed version, GitHub's advisory for the CVE number is asked: once a day, one every 90 seconds, and after a refusal not for 30 minutes.
+61. For each hole the story panel shows the fixed versions with their product and a link to the record or the advisory, or **not known**. It says when the fix is named only for some versions or products, and when the record was rejected. It never says that the reader is affected, or safe: the portal doesn't know which version runs.
+
+### What to do
+
+62. **Copy ticket text** copies the facts of a security story as plain text: headline, whether it is about the reader's tools, for each hole its level, severity, use by attackers and fixed versions, and the links. Only `http` and `https` links. No backticks, and nothing that loads a picture or runs HTML where it is pasted.
+63. **Save** keeps any story; the News page lists the saved ones, at most 500, with headline and link also after their 14 days. **Later** hides a thing to do until the next day; it waits in a closed group "Hidden until tomorrow" on Today, and comes back at once if rule 34 would bring back a done story. A thing is done or put off, never both. Done, Save and Later can be taken back and stay in the browser (rule 30).
+64. The News page has a **search**: all words typed must be in the headline, the snippet, a source name, a CVE number or a tool name of a story. It searches only what the page has loaded.
+65. **`Ctrl+K`** opens a menu that finds actions, tools and stories, also with letters left out in the name of a tool or an action. A button in the header opens it too, so it works without a keyboard.
+66. Every tool has a **page** (`#/tool/<id>`): its release lines with support and newest patch (rules 24 and 58, older ones without support folded), open problems of providers that run it, and its news of the last 14 days. The tool can be added to or removed from the reader's tools there.
+67. The **week** page (`#/week`) lists the last 7 days: security holes about the reader's tools with their fixed versions and whether they are done, other news about their tools, open problems, new patches, and the saved stories. Without tools it lists the holes that attackers use and the saved stories. **Copy as Markdown** copies it, and shows what it copies. Text from outside is escaped and loses its backticks, so a notes app shows it as text and runs nothing; the only links are `http` and `https` ones.
 
 ## Acceptance criteria
 
@@ -255,6 +270,15 @@ Version 2.0 step 2 replaced the screens of version 1. The design is `docs/design
 - **5a-3** A status page that fails keeps its stored incidents and never reads "No open problem".
 - **5a-4** Keyboard, names for a screen reader, contrast and 390 px hold as in 2-7, in light and dark, with the Versions and Status pages.
 - **5a-5** A database of step 4 gets the new tables at the start, without losing data.
+
+### Step 6 of 2.0: the page says what to do
+
+- **6a-1** Rules 60 to 67 hold.
+- **6a-2** Attack test with hostile CVE records and advisories: script, `javascript:` links, control and invisible characters, huge, missing and wrongly typed values and deeply nested JSON run nothing, link nowhere and never claim a fix.
+- **6a-3** Attack test of the Markdown export with hostile headlines: the copied text makes no code, no HTML, no picture, no heading and no link of its own.
+- **6a-4** Every security story about the reader's tools names the fixed version of each hole, or says that it is not known.
+- **6a-5** Keyboard, names for a screen reader, contrast and 390 px hold as in 2-7, in light and dark, with the new pages and the menu.
+- **6a-6** A database of step 5 gets the new table at the start, without losing data.
 
 ## Questions for the owner
 

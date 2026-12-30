@@ -30,6 +30,8 @@ async function ready(request: APIRequestContext): Promise<string> {
       if (OFF !== 'cisa' && c.exploited === 'unknown') return `${c.id}: CISA`
       if (OFF !== 'nvd' && c.cvss_score === null) return `${c.id}: NVD`
       if (OFF !== 'epss' && c.attack_probability === null) return `${c.id}: EPSS`
+      // The CVE record names the fix, or for one of them GitHub's advisory.
+      if (!c.fix.products.some((p: { fixed: string[] }) => p.fixed.length)) return `${c.id}: fixed version`
     }
   }
   return 'ready'
@@ -105,6 +107,19 @@ test.describe('the main path', () => {
     await expect(panel(page).getByRole('heading', { level: 2 })).toContainText(K8S)
     await panel(page).getByRole('button', { name: 'Close' }).click()
     await expect(panel(page)).toHaveCount(0)
+  })
+
+  test('fixed versions from the CVE record, or else from the advisory, and the week', async ({ page }) => {
+    await choose(page)
+    await row(page, K8S).locator('.open').click()
+    await expect(panel(page).locator('.fixes')).toHaveText('Kubernetes: 1.35.2')
+    await page.goto('/')
+    await row(page, POSTGRES).locator('.open').click()
+    await expect(panel(page).locator('.fixes')).toHaveText('postgresql: 17.3')
+    await expect(panel(page).getByRole('link', { name: /^Says GitHub's advisory/ })).toBeVisible()
+    await page.goto('/#/week')
+    await page.getByText('The Markdown text').click()
+    await expect(page.getByRole('textbox', { name: /copies/ })).toHaveValue(/fixed version: NGINX 1\.29\.5, says the CVE record/)
   })
 
   test('support dates of the chosen versions', async ({ page }) => {

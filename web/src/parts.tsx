@@ -1,5 +1,6 @@
 import { type ReactNode } from 'react'
 import type { Discussion, Source, Story } from './api'
+import type { Saved } from './saved'
 import type { Shape, Todo } from './todo'
 import { LABELS, count, level, rowTime, sourceWord } from './words'
 
@@ -38,23 +39,43 @@ export const Icon = ({ shape }: { shape: Shape }) => (
   <svg className="icon" viewBox="-10 -10 20 20" aria-hidden="true"><ShapePath shape={shape} /></svg>
 )
 
-interface Pick {
+export interface RowActions {
   selected: string | null
+  /** The saved stories. */
+  kept: Saved['kept']
   onOpen: (key: string) => void
   onDone: (todo: Todo) => void
+  onLater: (todo: Todo) => void
+  onSave: (story: Story) => void
 }
 
-const DoneButton = ({ todo, onDone }: { todo: Todo; onDone: Pick['onDone'] }) => (
-  <span className="acts">
-    <button type="button" className="done" data-done={todo.key} onClick={() => onDone(todo)}>
-      {todo.done ? 'Not done' : 'Done'}
-      <span className="hidden">: {todo.title}</span>
-    </button>
-  </span>
-)
+/** The buttons of a row (brief). Without a `todo` a story can only be saved. */
+function Acts({ todo, story, title, kept, onDone, onLater, onSave }: RowActions & { todo?: Todo; story?: Story; title: string }) {
+  const named = <span className="hidden">: {title}</span>
+  return (
+    <span className="acts">
+      {todo && (
+        <button type="button" className="done" data-done={todo.key} onClick={() => onDone(todo)}>
+          {todo.done ? 'Not done' : 'Done'}{named}
+        </button>
+      )}
+      {story && (
+        <button type="button" onClick={() => onSave(story)}>
+          {Object.hasOwn(kept, story.id) ? 'Unsave' : 'Save'}{named}
+        </button>
+      )}
+      {todo && !todo.done && (
+        <button type="button" onClick={() => onLater(todo)}>
+          {todo.later ? 'Bring back' : 'Later'}{named}
+        </button>
+      )}
+    </span>
+  )
+}
 
 /** One thing to do. */
-export function TodoRow({ todo, selected, onOpen, onDone }: Pick & { todo: Todo }) {
+export function TodoRow(props: RowActions & { todo: Todo }) {
+  const { todo, selected, onOpen } = props
   return (
     <li className={`row ${todo.key === selected ? 'on' : ''}`} data-key={todo.key}>
       <button type="button" className={`open ${todo.ring ? '' : 'now'}`} aria-current={todo.key === selected} onClick={() => onOpen(todo.key)}>
@@ -65,7 +86,7 @@ export function TodoRow({ todo, selected, onOpen, onDone }: Pick & { todo: Todo 
         </span>
         <span className="due">{todo.aside}</span>
       </button>
-      <DoneButton todo={todo} onDone={onDone} />
+      <Acts {...props} story={todo.story} title={todo.title} />
     </li>
   )
 }
@@ -85,8 +106,8 @@ export const Discussions = ({ of }: { of: Discussion[] }) => (
 )
 
 /** One headline. `todo` is set for a story about the reader's tools. */
-export function NewsRow(props: Pick & { story: Story; why: string; todo?: Todo; read: boolean; fresh?: boolean }) {
-  const { story, why, todo, read, fresh, selected, onOpen, onDone } = props
+export function NewsRow(props: RowActions & { story: Story; why: string; todo?: Todo; read: boolean; fresh?: boolean }) {
+  const { story, why, todo, read, fresh, selected, kept, onOpen } = props
   const first = story.items[0]
   const n = level(story)
   return (
@@ -105,13 +126,15 @@ export function NewsRow(props: Pick & { story: Story; why: string; todo?: Todo; 
           {first.headline}
           {why && <span className="why">{why}</span>}
           {todo?.done && <span className="why">Done</span>}
+          {todo?.later && <span className="why">Hidden until tomorrow</span>}
+          {Object.hasOwn(kept, story.id) && <span className="why">Saved</span>}
         </span>
         <span className="src">
           {first.source_name}
           {story.items.length > 1 && ` +${story.items.length - 1}`}
         </span>
       </button>
-      {todo && <DoneButton todo={todo} onDone={onDone} />}
+      <Acts {...props} title={first.headline} />
       {story.discussions.length > 0 && (
         <div className="under">
           <Discussions of={story.discussions} />

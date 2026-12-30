@@ -30,7 +30,7 @@ function Row({ row, tool }: { row: SupportRow; tool: Tool }) {
   return (
     <li>
       <div className="v-head">
-        <h3>{row.name} {row.version}</h3>
+        <h3><a href={go(`tool/${tool.id}`)}>{row.name} {row.version}</a></h3>
         <span className={`label ${supportClass(row.support)}`}>{supportLabel(row)}</span>
       </div>
       <dl>
@@ -67,7 +67,7 @@ function Mine({ tools, chosen }: { tools: Map<string, Tool>; chosen: Map<string,
           return (
             <li key={t.id}>
               <div className="v-head">
-                <h3>{t.name}</h3>
+                <h3><a href={go(`tool/${t.id}`)}>{t.name}</a></h3>
                 <span className="soft">No version chosen</span>
               </div>
               <p>{newest ? <>Newest version: <Release version={newest.latest ?? newest.version} day={newest.latest_date ?? newest.released} url={newest.latest_url} /></> : null}</p>

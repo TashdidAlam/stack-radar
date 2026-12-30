@@ -11,4 +11,6 @@ status:
 cisa: "http://feeds:8000/cisa"
 epss: "http://feeds:8000/epss?cve={cve}"
 nvd: "http://feeds:8000/nvd?cveId={cve}"
+cve: "http://feeds:8000/cve?id={cve}"
+ghsa: "http://feeds:8000/ghsa?cve_id={cve}"
 endoflife: "http://feeds:8000/eol"

@@ -14,6 +14,7 @@ SCHEMA = Path(__file__).with_name("schema.sql")
 UPGRADES = [
     ("discussions", Path(__file__).with_name("discussions.sql")),
     ("incidents", Path(__file__).with_name("step5.sql")),
+    ("fixes", Path(__file__).with_name("fixes.sql")),
 ]
 MIGRATE_LOCK = 4201
 

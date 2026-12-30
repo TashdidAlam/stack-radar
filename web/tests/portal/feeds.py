@@ -76,6 +76,33 @@ def nvd(query):
     return {"vulnerabilities": [{"cve": record}]}
 
 
+# The fixed versions of the CVE records. None: the record names only the last version
+# with the hole, so GitHub's advisory is asked.
+FIXED = {
+    "CVE-2026-90001": ("NGINX", "1.29.5"),
+    "CVE-2026-90002": ("Kubernetes", "1.35.2"),
+    "CVE-2026-90003": ("PostgreSQL", None),
+    "CVE-2026-90004": ("Jenkins", "2.541"),
+}
+
+
+def cve_record(query):
+    cve = query["id"][0]
+    product, fixed = FIXED[cve]
+    version = {"version": "0", "status": "affected"}
+    version |= {"lessThan": fixed} if fixed else {"lessThanOrEqual": "17.2"}
+    return {
+        "cveMetadata": {"cveId": cve, "state": "PUBLISHED"},
+        "containers": {"cna": {"affected": [{"product": product, "versions": [version]}]}},
+    }
+
+
+def advisories(query):
+    fixed = [{"package": {"name": "postgresql"}, "first_patched_version": "17.3"}]
+    url = "https://github.com/advisories/GHSA-test-test-test"
+    return [{"cve_id": query["cve_id"][0], "html_url": url, "vulnerabilities": fixed}]
+
+
 def releases(product: str) -> list[dict]:
     """One product of the v1 list of endoflife.date. A version is (name, last day of support
     in days from today or None for no end date, newest patch or None)."""
@@ -121,6 +148,8 @@ def main() -> None:
         },
     )
     server.routes["/nvd"] = facts("nvd", nvd)
+    server.routes["/cve"] = facts("cve", cve_record)
+    server.routes["/ghsa"] = facts("ghsa", advisories)
     with open("/app/tools.yaml", encoding="utf-8") as file:
         products = [tool["eol"] for tool in yaml.safe_load(file) if "eol" in tool]
     everything = {"result": [{"name": p, "releases": releases(p)} for p in products]}

@@ -5,6 +5,19 @@ export interface Mark {
   urgency: Urgency
   cves: string[]
 }
+/** Put off until the next day. `mark` is that of a done mark: more urgent brings it back. */
+export interface Put {
+  until: string
+  mark: Mark | string
+}
+/** A saved story, as much of it as is needed after its 14 days. */
+export interface Kept {
+  headline: string
+  url: string
+  source: string
+  at: string
+  tools: string[]
+}
 export interface Saved {
   /** Tool ID to version; '' if no version is chosen. */
   tools: Record<string, string>
@@ -14,7 +27,12 @@ export interface Saved {
   due: Record<string, string>
   /** Source IDs of the websites the reader doesn't want to see. */
   muted: string[]
+  /** Story ID or the key of another thing to do, to when it comes back. */
+  later: Record<string, Put>
+  /** Story ID to what is kept of a saved story. */
+  kept: Record<string, Kept>
 }
+export const MAX_KEPT = 500
 
 /** From most to least urgent. */
 export const LEVELS: Urgency[] = ['exploited', 'high', 'unknown', 'lower', 'news']
@@ -22,6 +40,13 @@ export const LEVELS: Urgency[] = ['exploited', 'high', 'unknown', 'lower', 'news
 const KEY = 'stack-radar'
 
 const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)
+const isMark = (x: unknown): x is Mark => isRecord(x) && LEVELS.includes(x.urgency as Urgency) && Array.isArray(x.cves)
+const only = <T,>(x: unknown, is: (value: unknown) => boolean) =>
+  Object.fromEntries(Object.entries(isRecord(x) ? x : {}).filter(e => is(e[1]))) as Record<string, T>
+const isPut = (x: unknown) => isRecord(x) && typeof x.until === 'string' && (typeof x.mark === 'string' || isMark(x.mark))
+const isKept = (x: unknown) =>
+  isRecord(x) && [x.headline, x.url, x.source, x.at].every(v => typeof v === 'string') &&
+  Array.isArray(x.tools) && x.tools.every(v => typeof v === 'string')
 
 /** Takes only what has the right form. */
 function parse(text: string | null): Saved {
@@ -31,24 +56,20 @@ function parse(text: string | null): Saved {
   } catch {
     raw = {}
   }
-  const { tools, done, due, muted } = isRecord(raw) ? raw : ({} as Record<string, unknown>)
-  const texts = (x: unknown) =>
-    Object.fromEntries(Object.entries(isRecord(x) ? x : {}).filter((e): e is [string, string] => typeof e[1] === 'string'))
+  const { tools, done, due, muted, later, kept } = isRecord(raw) ? raw : ({} as Record<string, unknown>)
+  const isText = (x: unknown) => typeof x === 'string'
   return {
-    tools: texts(tools),
-    due: texts(due),
+    tools: only(tools, isText),
+    due: only(due, isText),
     muted: Array.isArray(muted) ? muted.filter((id): id is string => typeof id === 'string') : [],
-    done: Object.fromEntries(
-      Object.entries(isRecord(done) ? done : {}).filter((e): e is [string, Mark] => {
-        const mark = e[1]
-        return isRecord(mark) && LEVELS.includes(mark.urgency as Urgency) && Array.isArray(mark.cves)
-      }),
-    ),
+    done: only(done, isMark),
+    later: only(later, isPut),
+    kept: only(kept, isKept),
   }
 }
 
 let refused = false
-let memory: Saved = { tools: {}, done: {}, due: {}, muted: [] }
+let memory: Saved = parse(null)
 try {
   memory = parse(localStorage.getItem(KEY))
   localStorage.setItem(`${KEY}-test`, '')
@@ -101,15 +122,45 @@ export const isDone = (story: Story, mark: Mark | undefined): boolean =>
   LEVELS.indexOf(story.urgency) >= LEVELS.indexOf(mark.urgency) &&
   story.cves.every(c => mark.cves.includes(c.id))
 
+/** The day in this browser, such as "2026-12-31". */
+export const day = (at = new Date()) => at.toLocaleDateString('en-CA')
+export function tomorrow(now = new Date()): string {
+  const next = new Date(now)
+  next.setDate(next.getDate() + 1)
+  return day(next)
+}
+
+/** Put off, and neither is it tomorrow nor has the story become more urgent. */
+export const isPutOff = (story: Story, put: Put | undefined): boolean =>
+  !!put && day() < put.until && typeof put.mark === 'object' && isDone(story, put.mark)
+/** The same for a support date, a patch or a problem. */
+export const isEntryPutOff = (stamp: string, put: Put | undefined): boolean => !!put && day() < put.until && put.mark === stamp
+
+/** The saved stories with one more. The oldest go if there are too many. */
+export function keep(kept: Record<string, Kept>, story: Story, at = new Date().toISOString()): Record<string, Kept> {
+  const first = story.items[0]
+  const next = { headline: first.headline, url: first.url, source: first.source_name, at, tools: story.tools }
+  const all = Object.entries({ ...kept, [story.id]: next })
+  return Object.fromEntries(all.sort((a, b) => b[1].at.localeCompare(a[1].at)).slice(0, MAX_KEPT))
+}
+
 /** Run after each good answer of /api/stories: drops marks of stories that are gone or came back. */
 export function prune(saved: Saved, stories: Story[]): Saved {
   const byId = new Map(stories.map(s => [s.id, s]))
   const marks = Object.entries(saved.done)
-  const kept = marks.filter(([id, mark]) => {
+  const done = marks.filter(([id, mark]) => {
     const story = byId.get(id)
     return story && isDone(story, mark)
   })
-  return kept.length === marks.length ? saved : { ...saved, done: Object.fromEntries(kept) }
+  const puts = Object.entries(saved.later)
+  const later = puts.filter(([key, put]) => {
+    // Other keys have a colon: what they stand for is not in this answer.
+    if (key.includes(':')) return day() < put.until
+    const story = byId.get(key)
+    return story && isPutOff(story, put)
+  })
+  if (done.length === marks.length && later.length === puts.length) return saved
+  return { ...saved, done: Object.fromEntries(done), later: Object.fromEntries(later) }
 }
 
 /** Drops marks of patches that are no longer the newest and of problems that are gone. */
