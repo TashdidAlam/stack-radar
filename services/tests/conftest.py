@@ -77,7 +77,7 @@ def sources(feed_server, tmp_path, monkeypatch):
         cisa=f"{feed_server.url}/cisa",
         epss=f"{feed_server.url}/epss?cve={{cve}}",
         nvd=f"{feed_server.url}/nvd?cveId={{cve}}",
-        endoflife=f"{feed_server.url}/eol/{{product}}.json",
+        endoflife=f"{feed_server.url}/eol",
     )
     result.feeds("a", "b", "c")
     monkeypatch.setenv("SOURCES_FILE", str(path))
@@ -171,6 +171,20 @@ def stories(client, match):
 def as_json(value) -> tuple:
     """A route of the feed server that answers with JSON."""
     return (200, {"Content-Type": "application/json"}, json.dumps(value).encode())
+
+
+def eol(**products) -> tuple:
+    """The whole list of endoflife.date. A keyword is a product, with "_" for "-"."""
+    result = [{"name": n.replace("_", "-"), "releases": r} for n, r in products.items()]
+    return as_json({"result": result})
+
+
+def release(name, ends=None, ended=False, released="2024-01-01", latest=None, **more) -> dict:
+    """One release line of endoflife.date."""
+    return {
+        "name": name, "releaseDate": released, "isEol": ended, "eolFrom": ends,
+        "latest": latest, **more,
+    }  # fmt: skip
 
 
 def nvd(cve, *scores, status="Analyzed") -> dict:

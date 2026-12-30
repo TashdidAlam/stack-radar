@@ -1,4 +1,4 @@
-import { ago, choose, cve, expect, item, source, status, story, test, TOOLS } from './fixtures'
+import { TOOLS, ago, choose, cve, expect, item, source, status, story, test, version } from './fixtures'
 import type { Page } from '@playwright/test'
 
 const h1 = (page: Page) => page.locator('h1')
@@ -36,10 +36,9 @@ test('Today: the list by when, the radar, and no story in two places of the to-d
   await expect(page.locator('.head p')).toContainText('1 more this week, 2 later.')
   await expect(page.locator('.head p')).toContainText('the hole may be in another product, or not in your version')
   // The radar is one picture for a screen reader, with a dot for each thing to do.
-  const radar = page.getByRole('img', { name: /^Radar: 4 security stories and 2 support dates to do\./ })
+  const radar = page.getByRole('img', { name: /^Radar: 4 security stories, 0 open problems, 2 support dates and 0 new patches to do\./ })
   await expect(radar.locator('.dot')).toHaveCount(6)
-  await expect(radar).toContainText('New versionsnot checked yet')
-  await expect(radar).toContainText('Outagesnot checked yet')
+  await expect(radar).not.toContainText('not checked')
   // A shape never says it alone: the words stand in the row.
   await expect(row(page, 'Exploited one').locator('small')).toHaveText('You use Kubernetes · Attackers use this now')
   // The mine-only list of new stories holds no story about other tools.
@@ -147,7 +146,7 @@ test('no request holds a tool, a version or a done mark', async ({ page, context
   // Made-up names and numbers that can't be part of a request by chance.
   api.answers.tools = [
     { id: 'qzx-tool', name: 'Qzxware', group: 'apps', logo: null, has_versions: true, support_checked_at: ago(1), versions: [
-      { version: '73.19', support: 'ended', support_ends_on: '2026-01-01', days_left: -300 },
+      version('73.19', 'ended', '2026-01-01', -300),
     ] },
   ]
   const urgent = story('Hole in a thing', 'high', ['qzx-tool'])
@@ -164,7 +163,7 @@ test('no request holds a tool, a version or a done mark', async ({ page, context
   await row(page, 'Hole in a thing').locator('.open').click()
   await expect(panel(page)).toContainText('Hole in a thing')
   await nav(page, 'Versions').click()
-  await expect(page.locator('.support')).toContainText('73.19')
+  await expect(page.locator('.versions')).toContainText('73.19')
   await page.goto('/#/tools/qzx-tool')
   await page.reload()
   await expect(page.getByLabel('Version of Qzxware')).toHaveValue('73.19')
@@ -221,14 +220,14 @@ test('Versions: in order, asks for a version, due ones on Today, done until the 
     kubernetes: '1.32', nodejs: '20', postgresql: '13', redis: '8', nginx: '1.30', mongodb: '', 'github-actions': '',
   })
   await page.goto('/#/support')
-  await expect(page.locator('.support b')).toHaveText([
+  await expect(page.locator('.versions h3')).toHaveText([
     'Node.js 20', 'PostgreSQL 13', 'Kubernetes 1.32', 'Redis 8', 'MongoDB', 'NGINX 1.30',
   ])
-  await expect(page.locator('.support .label')).toHaveText([
+  await expect(page.locator('.versions .label')).toHaveText([
     'Support ended', 'Support ends today', 'Support ends in 23 days', 'Support date unknown', 'Support date unknown', 'Supported',
   ])
-  await expect(page.locator('.support')).toContainText('No end date announced')
-  await expect(page.locator('.support li', { hasText: 'MongoDB' })).toContainText('The versions could not be read yet')
+  await expect(page.locator('.versions')).toContainText('no end date announced')
+  await expect(page.locator('.versions li', { hasText: 'MongoDB' })).toContainText('the versions could not be read yet')
 
   await nav(page, 'Today').click()
   await expect(todo(page)).toHaveText(['Move off Node.js 20', 'Plan the step from PostgreSQL 13', 'Plan the step from Kubernetes 1.32'])
@@ -533,8 +532,8 @@ for (const motion of ['reduce', 'no-preference'] as const) {
 test('unknown saved tools are ignored', async ({ page, context }) => {
   await choose(context, { 'gone-tool': '9', constructor: '', __proto__: '', nginx: '0.1' })
   await page.goto('/#/support')
-  await expect(page.locator('.support b')).toHaveText(['NGINX 0.1'])
-  await expect(page.locator('.support .label')).toHaveText(['Support date unknown'])
+  await expect(page.locator('.versions h3')).toHaveText(['NGINX 0.1'])
+  await expect(page.locator('.versions .label')).toHaveText(['Support date unknown'])
   await page.goto('/#/tools')
   await expect(page.getByRole('heading', { name: '1 tool chosen' })).toBeVisible()
   await expect(page.getByLabel('Version of NGINX')).toHaveValue('0.1')
@@ -570,9 +569,9 @@ for (const refused of ['reading and writing', 'writing']) {
     await page.getByRole('checkbox', { name: 'Kubernetes' }).check()
     await page.getByRole('checkbox', { name: 'NGINX' }).check()
     await nav(page, 'Versions').click()
-    await expect(page.locator('.support b')).toHaveCount(2)
+    await expect(page.locator('.versions h3')).toHaveCount(2)
     await page.reload()
-    await expect(page.locator('.support b')).toHaveCount(0)
+    await expect(page.locator('.versions h3')).toHaveCount(0)
   })
 }
 

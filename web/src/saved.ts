@@ -1,5 +1,5 @@
 // What stays in the browser (rules 30 and 34). Nothing here is ever sent.
-import type { Story, Urgency } from './api'
+import type { Provider, Story, Tool, Urgency } from './api'
 
 export interface Mark {
   urgency: Urgency
@@ -10,7 +10,7 @@ export interface Saved {
   tools: Record<string, string>
   /** Story ID to what the story was when it was marked as done. */
   done: Record<string, Mark>
-  /** "tool:version" to the support state when it was marked as done. */
+  /** "tool:version", "new:..." or "out:..." to what it was when it was marked as done. */
   due: Record<string, string>
   /** Source IDs of the websites the reader doesn't want to see. */
   muted: string[]
@@ -110,6 +110,19 @@ export function prune(saved: Saved, stories: Story[]): Saved {
     return story && isDone(story, mark)
   })
   return kept.length === marks.length ? saved : { ...saved, done: Object.fromEntries(kept) }
+}
+
+/** Drops marks of patches that are no longer the newest and of problems that are gone. */
+export function pruneDue(saved: Saved, tools: Tool[], providers: Provider[] | null): Saved {
+  const live = new Set([
+    ...tools.flatMap(t => t.versions.map(v => `new:${t.id}:${v.version}:${v.latest}`)),
+    ...(providers ?? []).flatMap(p => p.incidents.map(i => `out:${p.id}:${i.id}`)),
+  ])
+  const gone = (key: string) =>
+    (key.startsWith('new:') && tools.some(t => t.versions.length) && !live.has(key)) ||
+    (key.startsWith('out:') && providers !== null && !live.has(key))
+  const kept = Object.entries(saved.due).filter(([key]) => !gone(key))
+  return kept.length === Object.keys(saved.due).length ? saved : { ...saved, due: Object.fromEntries(kept) }
 }
 
 // The look, and when the reader was here last. Both are only for this browser.

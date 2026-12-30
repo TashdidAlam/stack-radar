@@ -1,5 +1,5 @@
 // Order and words. Levels, times and support states come from the API.
-import type { Failure, Item, Source, Status, Story, Support, Tool, ToolVersion } from './api'
+import type { Failure, Item, Provider, Source, Status, Story, Support, Tool, ToolVersion } from './api'
 import { LEVELS } from './saved'
 
 export const level = (x: { urgency: Story['urgency'] }) => LEVELS.indexOf(x.urgency)
@@ -67,6 +67,10 @@ export interface SupportRow extends ToolVersion {
   name: string
 }
 const SUPPORT: Support[] = ['ended', 'ends_soon', 'unknown', 'supported']
+/** A chosen version that the answer doesn't have. */
+const NOT_KNOWN = {
+  support: 'unknown' as const, support_ends_on: null, days_left: null, released: null, latest: null, latest_date: null, latest_url: null,
+}
 
 export function supportRows(chosen: Map<string, string>, tools: Map<string, Tool>): SupportRow[] {
   const rows: SupportRow[] = []
@@ -75,7 +79,7 @@ export function supportRows(chosen: Map<string, string>, tools: Map<string, Tool
     // Without a chosen version there is only something to show if the versions could not be read.
     if (!tool.has_versions || (!version && tool.versions.length)) continue
     const found = tool.versions.find(v => v.version === version)
-    rows.push({ id, name: tool.name, ...(found ?? { version, support: 'unknown', support_ends_on: null, days_left: null }) })
+    rows.push({ id, name: tool.name, ...(found ?? { ...NOT_KNOWN, version }) })
   }
   return rows.sort(
     (a, b) =>
@@ -97,6 +101,42 @@ export const supportDate = (r: SupportRow) => {
     return { ended: 'last day was ', ends_soon: 'last day is ', supported: 'until ' }[r.support] + date(r.support_ends_on)
   }
   return r.support === 'supported' ? 'no end date announced' : 'date unknown'
+}
+
+// Status pages and new patches (rules 57 and 58)
+
+/** The providers that run one of the reader's tools. */
+export const mineProviders = (providers: Provider[], chosen: Map<string, string>) =>
+  providers.filter(p => p.tools.some(t => chosen.has(t)))
+/** An open problem with news in the last 7 days: something that may hit the reader now. */
+export const current = (p: Provider) => p.incidents.filter(i => i.state === 'open' && !i.stale)
+
+/** What is not known about the providers of the reader's tools. Empty if all of them were checked. */
+export function statusGaps(providers: Provider[] | null, chosen: Map<string, string>): string[] {
+  if (!chosen.size) return []
+  if (!providers) return ['The status pages of your providers could not be loaded.']
+  const unknown = mineProviders(providers, chosen).filter(p => p.state === 'unknown').map(p => p.name)
+  return unknown.length ? [`The status of ${list(unknown)} is unknown: the status page could not be read.`] : []
+}
+
+/** A patch is new this long. */
+const NEW_DAYS = 14
+export interface Patch {
+  tool: Tool
+  version: ToolVersion
+}
+/** The newest patches of the reader's versions that came out lately. */
+export function newPatches(chosen: Map<string, string>, tools: Map<string, Tool>, now = Date.now()): Patch[] {
+  const patches: Patch[] = []
+  for (const [id, chosenVersion] of chosen) {
+    const tool = tools.get(id)
+    const version = tool?.versions.find(v => v.version === chosenVersion)
+    // After the end of support there is nothing to update to. The first release of a line is no patch.
+    if (!tool || !version?.latest || !version.latest_date || version.support === 'ended' || version.latest_date === version.released) continue
+    const age = now - Date.parse(version.latest_date + 'T00:00')
+    if (age >= -864e5 && age <= NEW_DAYS * 864e5) patches.push({ tool, version })
+  }
+  return patches
 }
 
 // What was not checked (rule 32). An empty list means that everything was.

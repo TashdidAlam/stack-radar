@@ -1,4 +1,4 @@
-"""Made-up news feeds and facts for the browser tests on the running portal.
+"""Made-up news feeds, facts and a status page for the browser tests on the running portal.
 
 OFF=cisa, OFF=epss or OFF=nvd switches that fact source off from the start.
 """
@@ -77,19 +77,35 @@ def nvd(query):
 
 
 def releases(product: str) -> list[dict]:
-    """(version, last day of support in days from today, or False for no end date)."""
+    """One product of the v1 list of endoflife.date. A version is (name, last day of support
+    in days from today or None for no end date, newest patch or None)."""
     versions = {
-        "kubernetes": [("1.35", 700), ("1.32", 23)],
-        "postgresql": [("17", 900), ("13", -1)],
+        "kubernetes": [("1.35", 700, None), ("1.32", 23, "1.32.9")],
+        "postgresql": [("17", 900, None), ("13", -1, None)],
     }
     return [
         {
-            "cycle": version,
+            "name": version,
             "releaseDate": f"2024-01-{20 - n:02d}",
-            "eol": False if days is False else (TODAY + timedelta(days=days)).isoformat(),
+            "isEol": days is not None and days < 0,
+            "eolFrom": None if days is None else (TODAY + timedelta(days=days)).isoformat(),
+            "latest": None if patch is None else {"name": patch, "date": TODAY.isoformat()},
         }
-        for n, (version, days) in enumerate(versions.get(product, [("1", False)]))
+        for n, (version, days, patch) in enumerate(versions.get(product, [("1", None, None)]))
     ]
+
+
+def status_page() -> bytes:
+    """A history feed in the form of githubstatus.com, with one open problem."""
+    updated = (NOW - timedelta(hours=1)).isoformat()
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom">'
+        "<entry><id>tag:example,2005:Incident/1</id><title>Actions runs are delayed</title>"
+        '<link rel="alternate" href="https://status.example/incidents/1"/>'
+        f"<published>{updated}</published><updated>{updated}</updated>"
+        '<content type="html">&lt;p&gt;&lt;strong&gt;Investigating&lt;/strong&gt; - '
+        "Runs start late.&lt;/p&gt;</content></entry></feed>"
+    ).encode()
 
 
 def main() -> None:
@@ -106,9 +122,10 @@ def main() -> None:
     )
     server.routes["/nvd"] = facts("nvd", nvd)
     with open("/app/tools.yaml", encoding="utf-8") as file:
-        for product in (tool["eol"] for tool in yaml.safe_load(file) if "eol" in tool):
-            body = json.dumps(releases(product)).encode()
-            server.routes[f"/eol/{product}.json"] = (200, {}, body)
+        products = [tool["eol"] for tool in yaml.safe_load(file) if "eol" in tool]
+    everything = {"result": [{"name": p, "releases": releases(p)} for p in products]}
+    server.routes["/eol"] = (200, {}, json.dumps(everything).encode())
+    server.routes["/status"] = (200, {"Content-Type": "application/atom+xml"}, status_page())
     # Last, so that the health check passes only when every route is there.
     server.routes["/ready"] = (200,)
     threading.Event().wait()

@@ -3,7 +3,7 @@
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
-from conftest import as_json, nvd
+from conftest import as_json, eol, nvd, release
 
 from common import config, tools
 from fetcher.run import run_once
@@ -167,11 +167,15 @@ def test_two_requests_to_nvd_are_apart(conn, put, match, feed_server):
 def test_support_dates(conn, client, sources, feed_server, known_tools):
     today = datetime.now(UTC).date()
     sources.feeds()
-    feed_server.routes["/eol/kubernetes.json"] = as_json(
-        [
-            {"cycle": "1.1", "releaseDate": "2020-01-01", "eol": True},
-            {"cycle": "1.2", "releaseDate": "2021-01-01", "eol": str(today + timedelta(days=90))},
-            {"cycle": "1.3", "releaseDate": "2022-01-01", "eol": False},
+    feed_server.routes["/eol"] = eol(
+        kubernetes=[
+            release("1.1", released="2020-01-01", ended=True),
+            release("1.2", released="2021-01-01", ends=str(today + timedelta(days=90))),
+            release(
+                "1.3",
+                released="2022-01-01",
+                latest={"name": "1.3.7", "date": "2026-02-02", "link": "https://example.com/1.3"},
+            ),
         ]
     )
     run_once(known_tools)
@@ -182,6 +186,13 @@ def test_support_dates(conn, client, sources, feed_server, known_tools):
         ("1.2", "ends_soon"),
         ("1.1", "ended"),
     ]
+    newest = kubernetes["versions"][0]
+    assert (newest["latest"], newest["latest_date"], newest["latest_url"]) == (
+        "1.3.7",
+        "2026-02-02",
+        "https://example.com/1.3",
+    )
+    assert newest["released"] == "2022-01-01" and kubernetes["versions"][1]["latest"] is None
     assert kubernetes["support_checked_at"]
     # No answer: versions unknown, not "supported".
     assert found["python"] == {
@@ -196,12 +207,29 @@ def test_support_dates(conn, client, sources, feed_server, known_tools):
     assert found["github"]["has_versions"] is False
     states = {s["id"]: s["state"] for s in client.get("/api/sources").json()["sources"]}
     assert states["endoflife"] == "failed"
-    # Read once a day: kubernetes is not asked again, the failed ones are.
+    # The list is one request, and not more often than every 30 minutes.
     feed_server.log.clear()
     run_once(tools.load())
-    assert "/eol/kubernetes.json" not in feed_server.paths()
-    assert "/eol/python.json" in feed_server.paths()
+    assert "/eol" not in feed_server.paths()
+    conn.execute("UPDATE sources SET not_before = 'epoch'")
+    run_once(tools.load())
+    assert feed_server.paths().count("/eol") == 1
     assert date.fromisoformat(kubernetes["versions"][1]["support_ends_on"]) > today
+
+
+def test_support_rows_of_an_older_version_are_read_again(
+    conn, client, sources, feed_server, known_tools
+):
+    sources.feeds()
+    conn.execute(
+        """INSERT INTO releases VALUES ('python', '[{"version": "3.9", "eol": true}]', now())"""
+    )
+    old = {t["id"]: t for t in client.get("/api/tools").json()["tools"]}["python"]["versions"]
+    assert (old[0]["support"], old[0]["latest"]) == ("ended", None)
+    feed_server.routes["/eol"] = eol(python=[release("3.14", latest={"name": "3.14.2"})])
+    run_once(known_tools)
+    new = {t["id"]: t for t in client.get("/api/tools").json()["tools"]}["python"]["versions"]
+    assert [(v["version"], v["latest"]) for v in new] == [("3.14", "3.14.2")]
 
 
 class Killed(BaseException):
@@ -241,8 +269,7 @@ def test_an_answer_sets_the_long_wait(conn, feed_server, story):
 def test_a_database_error_fails_only_endoflife(conn, client, sources, feed_server, known_tools):
     sources.feeds()
     # A NUL character can't be stored.
-    feed_server.routes["/eol/python.json"] = as_json([{"cycle": "3\u0000", "eol": False}])
-    feed_server.routes["/eol/go.json"] = as_json([{"cycle": "1.26", "eol": False}])
+    feed_server.routes["/eol"] = eol(python=[release("3\u0000")], go=[release("1.26")])
     run_once(known_tools)
     found = {t["id"]: t for t in client.get("/api/tools").json()["tools"]}
     assert found["python"]["versions"] == [] and found["go"]["versions"]

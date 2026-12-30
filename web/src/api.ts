@@ -62,6 +62,12 @@ export interface ToolVersion {
   support: Support
   support_ends_on: string | null
   days_left: number | null
+  /** When the release line came out. */
+  released: string | null
+  /** The newest patch of the line, its day and its release notes. */
+  latest: string | null
+  latest_date: string | null
+  latest_url: string | null
 }
 export interface Tool {
   id: string
@@ -75,7 +81,7 @@ export interface Tool {
 export interface Source {
   id: string
   name: string
-  kind: 'news' | 'community' | 'facts'
+  kind: 'news' | 'community' | 'status' | 'facts'
   topic: Topic | null
   state: 'ok' | 'failed' | 'waiting'
   failure: Failure | null
@@ -89,6 +95,39 @@ export interface Status {
   out_of_date: boolean
   sources: Source[]
 }
+export interface Incident {
+  id: string
+  title: string
+  url: string
+  note: string
+  state: 'open' | 'planned' | 'resolved'
+  started_at: string | null
+  updated_at: string
+  /** Open, but without news for more than 7 days. */
+  stale: boolean
+}
+/** One status page. "ok" is only said of a page that was just read. */
+export interface Provider {
+  id: string
+  name: string
+  page: string | null
+  tools: string[]
+  state: 'incident' | 'ok' | 'unknown'
+  checked_at: string | null
+  current: boolean
+  incidents: Incident[]
+}
+/** A headline that says something is switched off. */
+export interface Notice {
+  source_id: string
+  source_name: string
+  headline: string
+  url: string
+  ends_on: string | null
+  days_left: number | null
+  published_at: string | null
+  tools: string[]
+}
 export interface Data {
   /** Null if /api/sources did not answer. */
   status: Status | null
@@ -96,6 +135,10 @@ export interface Data {
   tools: Tool[]
   /** Null if /api/community did not answer. */
   posts: Post[] | null
+  /** Null if /api/incidents did not answer. */
+  providers: Provider[] | null
+  /** Null if /api/notices did not answer. */
+  notices: Notice[] | null
 }
 
 /** Fails on anything but a good answer, so that an error never looks like an empty list. */
@@ -123,14 +166,17 @@ export async function askRefresh(): Promise<{ at: string; due: number }> {
 export async function load(answered: (status: Status) => void): Promise<Data> {
   // /api/stories is asked only after /api/sources has answered or failed (docs/api.yaml).
   const status = await get<Status>('/api/sources', 'sources').catch(() => null)
-  const [{ stories }, { tools }, posts] = await Promise.all([
+  const [{ stories }, { tools }, posts, providers, notices] = await Promise.all([
     get<{ stories: Story[] }>('/api/stories', 'stories'),
     get<{ tools: Tool[] }>('/api/tools', 'tools'),
     // Posts are not news: without them the rest of the page still works.
     get<{ posts: Post[] }>('/api/community', 'posts').then(body => body.posts, () => null),
+    // Nor without these two: the page says that they are missing.
+    get<{ providers: Provider[] }>('/api/incidents', 'providers').then(body => body.providers, () => null),
+    get<{ notices: Notice[] }>('/api/notices', 'notices').then(body => body.notices, () => null),
   ]).catch(error => {
     if (status) answered(status)
     throw error
   })
-  return { status, stories, tools, posts }
+  return { status, stories, tools, posts, providers, notices }
 }

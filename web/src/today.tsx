@@ -1,18 +1,20 @@
 // Today: the list on the left, sorted by when, the radar on the right, and what is new below.
 import { useState } from 'react'
-import type { Status, Story, Tool } from './api'
-import { NewsRow, TodoRow, go } from './parts'
+import type { Provider, Status, Story, Tool } from './api'
+import { Icon, NewsRow, TodoRow, go } from './parts'
 import { Radar } from './radar'
 import { canSave, type Saved } from './saved'
 import { RINGS, storyTodo, todos, toolNames, type Todo } from './todo'
 import { hiddenNote, type Hidden } from './noise'
-import { count, gaps, kindOf, level, list, supportRows, today, when } from './words'
+import { count, current, gaps, kindOf, level, list, mineProviders, statusGaps, supportRows, today, when } from './words'
 
 export interface Lists {
   stories: Story[]
   tools: Map<string, Tool>
   chosen: Map<string, string>
   saved: Saved
+  /** Null if the status pages could not be loaded. */
+  providers: Provider[] | null
   selected: string | null
   read: Set<string>
   onOpen: (key: string) => void
@@ -35,8 +37,8 @@ export function missing({ status, stale }: Pick<Freshness, 'status' | 'stale'>):
   return out
 }
 
-export function Gaps(props: Freshness) {
-  const out = missing(props)
+export function Gaps(props: Freshness & { extra?: string[] }) {
+  const out = [...missing(props), ...(props.extra ?? [])]
   const badFacts = props.status?.sources.filter(s => s.kind === 'facts' && s.state !== 'ok') ?? []
   return (
     <>
@@ -101,19 +103,43 @@ export function why(story: Story, tools: Map<string, Tool>, chosen: Map<string, 
   return own.length ? `You use ${list(own)}` : kindOf(story)
 }
 
+/** Is it me or the cloud? In one line, with the way to the Status page, which phones reach only from here. */
+function StatusLine({ providers, chosen }: { providers: Provider[] | null; chosen: Map<string, string> }) {
+  const mine = mineProviders(providers ?? [], chosen)
+  const down = mine.filter(p => current(p).length)
+  const old = mine.filter(p => p.state === 'incident' && !current(p).length)
+  const unknown = mine.filter(p => p.state === 'unknown')
+  const names = (of: Provider[]) => list(of.map(p => p.name))
+  const text = !providers ? 'The status of your providers is unknown.'
+    : down.length ? `${names(down)} ${down.length === 1 ? 'reports' : 'report'} an open problem.`
+    : old.length ? `${names(old)} ${old.length === 1 ? 'lists' : 'list'} an older problem as open.`
+    : unknown.length ? `The status of ${names(unknown)} is unknown.`
+    : mine.length ? `No open problem at ${names(mine)}.`
+    : 'No status page belongs to your tools.'
+  const shape = !providers || (!down.length && unknown.length) ? 'unknown' : down.length || old.length ? 'high' : undefined
+  return (
+    <p className="status-line">
+      {shape && <Icon shape={shape} />}
+      <span>{text}</span>
+      <a href={go('status')}>Status page</a>
+    </p>
+  )
+}
+
 export function Today(props: Lists & Freshness & { since: number; first: boolean }) {
-  const { stories, tools, chosen, saved, selected, read, onOpen, onDone, status, since, first, hidden } = props
+  const { stories, tools, chosen, saved, providers, selected, read, onOpen, onDone, status, since, first, hidden } = props
   const [filter, setFilter] = useState<'mine' | 'all'>('mine')
   const [shown, setShown] = useState(50)
   const [doneOpen, setDoneOpen] = useState(false)
   const pick = { selected, onOpen, onDone }
 
-  const all = todos(stories, tools, chosen, saved)
+  const all = todos(stories, tools, chosen, saved, providers)
   // Stories without a security hole are not things to do, but they can be done too.
   const plain = stories.filter(s => level(s) === 4 && s.tools.some(t => chosen.has(t)))
   const open = all.filter(t => !t.done)
   const done = [...all, ...plain.map(s => storyTodo(s, tools, chosen, saved))].filter(t => t.done)
-  const incomplete = missing(props).length > 0
+  const notChecked = statusGaps(providers, chosen)
+  const incomplete = missing(props).length + notChecked.length > 0
   const a = answer(all, open, chosen, incomplete, stories.filter(s => s.tools.some(t => chosen.has(t))).length, status)
 
   // A story is new if nothing about it was here before.
@@ -129,7 +155,8 @@ export function Today(props: Lists & Freshness & { since: number; first: boolean
         <p>{today()}. {a.text}{mutedMine(hidden.mine)}</p>
         {!chosen.size && <p><a className="button" href={go('tools')}>Choose tools</a></p>}
       </div>
-      <Gaps {...props} />
+      {chosen.size > 0 && <StatusLine providers={providers} chosen={chosen} />}
+      <Gaps {...props} extra={notChecked} />
       <div className="duo">
         <div id="list" tabIndex={-1}>
           {chosen.size > 0 && RINGS.map((name, ring) => {
@@ -157,7 +184,10 @@ export function Today(props: Lists & Freshness & { since: number; first: boolean
             </p>
           )}
         </div>
-        <Radar todos={open} selected={selected} onOpen={onOpen} />
+        <Radar todos={open} selected={selected} onOpen={onOpen} unread={[
+          ...([...chosen.keys()].some(id => tools.get(id)!.has_versions && !tools.get(id)!.versions.length) ? [1, 2] : []),
+          ...(providers ? [] : [3]),
+        ]} />
       </div>
 
       <section className="news-part">

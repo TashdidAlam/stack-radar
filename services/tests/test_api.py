@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 import psycopg
 import pytest
 import yaml
-from conftest import as_json
+from conftest import as_json, eol, release
 from jsonschema import Draft202012Validator
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 from referencing import Registry, Resource
@@ -79,6 +79,8 @@ DATA_PATHS = {
     "/api/community": "/api/community",
     f"/api/stories/{uuid.uuid4()}": "/api/stories/{story_id}",
     "/api/tools": "/api/tools",
+    "/api/incidents": "/api/incidents",
+    "/api/notices": "/api/notices",
     "/api/sources": "/api/sources",
 }
 
@@ -86,7 +88,7 @@ DATA_PATHS = {
 @pytest.fixture
 def filled(conn, put, match, sources, feed_server, known_tools):
     """Stories of every kind, facts, support dates and failed sources."""
-    feed_server.routes["/eol/python.json"] = as_json([{"cycle": "3.14", "eol": "2030-10-01"}])
+    feed_server.routes["/eol"] = eol(python=[release("3.14", ends="2030-10-01")])
     feed_server.routes["/cisa"] = as_json(
         {"vulnerabilities": [{"cveID": "CVE-2026-1111", "dateAdded": "2026-01-02"}]}
     )

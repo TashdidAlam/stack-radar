@@ -110,7 +110,7 @@ The app calls no AI model and needs no paid service. Matching and grouping are p
 | Do attackers already use it? | CISA: `https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json` |
 | How likely is an attack? | EPSS: `https://api.first.org/data/v1/epss?cve=<id>` |
 | How severe is it? | NVD: `https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=<id>`. It limits the number of requests, so keep the answers |
-| When does support end? | `https://endoflife.date/api/<product>.json` |
+| When does support end? | `https://endoflife.date/api/v1/products/full` |
 
 **New in 2.0** (55 websites, tested on 29 Dec 2026)
 
@@ -168,7 +168,7 @@ https://www.theverge.com/rss/index.xml
 https://www.techmeme.com/feed.xml
 https://stackoverflow.blog/feed/
 NEW VERSIONS
-https://github.com/<owner>/<repo>/releases.atom
+https://api.github.com/repos/<owner>/<repo>/releases  (github.com/robots.txt disallows *.atom, so the API)
   kubernetes/kubernetes, hashicorp/terraform, argoproj/argo-cd,
   helm/helm, grafana/grafana, anthropics/claude-code
 https://blog.github.com/changelog/feed/
@@ -181,13 +181,14 @@ https://endoflife.date/api/v1/products/full             (490 products, about 3 M
 STATUS PAGES
 https://status.aws.amazon.com/rss/all.rss
 https://azure.status.microsoft/en-us/status/feed/       (empty when nothing is wrong)
-https://status.cloud.google.com/en/feed.atom
-https://www.githubstatus.com/api/v2/summary.json
+https://status.cloud.google.com/incidents.json        (has start and end of each problem)
+https://www.githubstatus.com/history.atom             (robots.txt disallows /api/)
 https://www.cloudflarestatus.com/history.atom           (has planned work with future dates)
 https://status.claude.com/history.atom
 https://status.openai.com/history.atom
 https://status.hashicorp.com/history.atom
-https://status.gitlab.com/pages/5b36dc6502d06804c08349f7/rss
+https://api.status.io/1.0/status/5b36dc6502d06804c08349f7
+                                                        (robots.txt disallows the /pages/ address)
 FIXED VERSIONS
 https://cveawg.mitre.org/api/cve/<CVE>                  (no login; lessThan = the fixed version,
                                                         lessThanOrEqual = the last version with the hole;

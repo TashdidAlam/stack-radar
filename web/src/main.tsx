@@ -7,13 +7,15 @@ import { Community } from './community'
 import { shown } from './noise'
 import { Panel } from './panel'
 import { go } from './parts'
-import { change, markOf, prune, read, readLook, visit, watch, writeLook, type Look } from './saved'
+import { change, markOf, prune, pruneDue, read, readLook, visit, watch, writeLook, type Look } from './saved'
 import { MyStack } from './mystack'
-import { News, Versions, type View } from './screens'
+import { News, type View } from './screens'
+import { StatusPage } from './status'
 import './style.css'
 import { storyTodo, todos, type Todo } from './todo'
 import { Today } from './today'
 import { linkedIds } from './stack'
+import { Versions } from './versions'
 import { count, readAt } from './words'
 
 /** An open page looks for new stories this often (brief). */
@@ -23,10 +25,10 @@ const SCROLLED = 200
 
 type State = { phase: 'loading' } | { phase: 'error' } | ({ phase: 'ready' } & Data)
 
-const NAV = { '': 'Today', news: 'News', community: 'Community', support: 'Versions', tools: 'My stack' }
+const NAV = { '': 'Today', news: 'News', community: 'Community', support: 'Versions', status: 'Status', tools: 'My stack' }
 type Page = keyof typeof NAV
 
-// Addresses: #/  #/news  #/community  #/support  #/tools  #/tools/redis  #/use/<tool>,<tool>  #/story/<id>  #/due/<tool>:<version>
+// Addresses: #/  #/news  #/community  #/support  #/status  #/tools  #/tools/redis  #/use/<tool>,<tool>  #/story/<id>  #/due/<tool>:<version>
 const useHash = () =>
   useSyncExternalStore(
     update => {
@@ -104,7 +106,7 @@ function App() {
         setKnown(known => data.status ?? known)
         setState({ phase: 'ready', ...data })
         setStale(null)
-        setSaved(change(now => prune(now, data.stories)))
+        setSaved(change(now => pruneDue(prune(now, data.stories), data.tools, data.providers)))
         setSeen(visit())
         return data
       } catch {
@@ -196,7 +198,7 @@ function App() {
   const panelTodo =
     !data || !panelKey ? undefined
     : story ? storyTodo(story, tools, chosen, saved)
-    : todos([], tools, chosen, saved).find(t => t.key === panelKey)
+    : todos([], tools, chosen, saved, data.providers).find(t => t.key === panelKey)
 
   const open = useCallback((key: string, keyboard = false) => {
     const next = `#/${key.includes(':') ? 'due' : 'story'}/${encodeURIComponent(key)}`
@@ -240,7 +242,7 @@ function App() {
             return { ...now, done: marks }
           }
           const due = { ...now.due }
-          if (value) due[todo.key] = todo.support!.support
+          if (value) due[todo.key] = todo.stamp
           else delete due[todo.key]
           return { ...now, due }
         }),
@@ -297,11 +299,13 @@ function App() {
     if (!key || !data) return
     const found = data.stories.find(s => s.id === key)
     if (e.key === 'o') {
-      const link = found?.items[0].url ?? (key.includes(':') ? 'https://endoflife.date/' : '')
+      const link = found?.items[0].url ?? todos([], tools, chosen, saved, data.providers).find(t => t.key === key)?.url ?? ''
       if (/^https?:\/\//i.test(link)) window.open(link, '_blank', 'noopener,noreferrer')
     }
     if (e.key === 'e') {
-      const todo = found ? storyTodo(found, tools, chosen, saved) : todos([], tools, chosen, saved).find(t => t.key === key)
+      const todo = found
+        ? storyTodo(found, tools, chosen, saved)
+        : todos([], tools, chosen, saved, data.providers).find(t => t.key === key)
       // Only what affects you can be done (rule 33).
       if (todo && (!found || found.tools.some(t => chosen.has(t)))) mark(todo)
     }
@@ -376,15 +380,20 @@ function App() {
     )
   } else {
     const lists = {
-      stories, hidden, tools, chosen, saved, selected: panelKey, read: opened, onOpen: open, onDone: mark,
-      status: state.status, stale, retry: () => void update(),
+      stories, hidden, tools, chosen, saved, providers: state.providers, selected: panelKey, read: opened,
+      onOpen: open, onDone: mark, status: state.status, stale, retry: () => void update(),
     }
     content =
       page === 'tools' ? (
         <MyStack tools={tools} chosen={chosen} setSaved={setSaved} announce={say}
           linked={path === 'use' ? linkedIds(id) : null} closeLink={closeLink} />
       )
-      : page === 'support' ? <Versions tools={tools} chosen={chosen} />
+      : page === 'support' ? (
+        <Versions tools={tools} chosen={chosen} notices={state.notices} status={state.status} stale={stale} retry={lists.retry} />
+      )
+      : page === 'status' ? (
+        <StatusPage providers={state.providers} chosen={chosen} status={state.status} stale={stale} retry={lists.retry} />
+      )
       : page === 'news' ? <News {...lists} view={view} setView={setView} announce={say} onMute={mute} />
       : page === 'community' ? (
         <Community posts={state.posts} tools={tools} chosen={chosen} muted={saved.muted} onMute={mute} onOpen={open}
@@ -404,7 +413,9 @@ function App() {
         <span className="brand" translate="no">Stack Radar</span>
         <nav aria-label="Pages">
           {Object.entries(NAV).map(([name, text]) => (
-            <a key={name} href={go(name)} aria-current={name === page ? 'page' : undefined}>{text}</a>
+            // On a phone, Status opens from Today (brief).
+            <a key={name} href={go(name)} className={name === 'status' ? 'wide' : undefined}
+              aria-current={name === page ? 'page' : undefined}>{text}</a>
           ))}
         </nav>
         <div className="controls">
@@ -426,8 +437,8 @@ function App() {
       </main>
       <aside className={`panel ${panelKey && data ? 'show' : ''}`} aria-label="Story">
         {panelKey && data && (
-          <Panel todo={panelTodo} story={story} tools={tools} chosen={chosen} mine={!!story?.tools.some(t => chosen.has(t)) || !!panelTodo?.support}
-            onDone={mark} onClose={close} />
+          <Panel todo={panelTodo} story={story} tools={tools} chosen={chosen} entry={path === 'due'}
+            mine={!!story?.tools.some(t => chosen.has(t)) || (!!panelTodo && !panelTodo.story)} onDone={mark} onClose={close} />
         )}
       </aside>
       {/* Always there, so that a screen reader hears what appears in it. */}

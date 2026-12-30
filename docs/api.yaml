@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Stack Radar API
-  version: 2.1.0
+  version: 2.2.0
   description: |
     Reads only, apart from the signal of the refresh button. The rules behind the values are in docs/spec.md.
 
@@ -78,8 +78,8 @@ paths:
                     type: integer
                     minimum: 0
                     description: >-
-                      News feeds and community sites that are due now. 0 means all
-                      were read less than 30 minutes ago.
+                      News feeds, community sites and status pages that are due now.
+                      0 means all were read less than 30 minutes ago.
         '403':
           description: The header is missing.
           content:
@@ -165,13 +165,55 @@ paths:
         '503':
           $ref: '#/components/responses/Unavailable'
 
+  /api/incidents:
+    get:
+      operationId: listIncidents
+      summary: What the status pages of the providers say
+      description: |
+        One entry per status page, ordered by name. Open problems, planned work
+        of the next 14 days and problems fixed in the last 3 days. The reader's
+        tools are applied in the browser.
+      responses:
+        '200':
+          description: All status pages. The list can be empty.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderList'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+
+  /api/notices:
+    get:
+      operationId: listNotices
+      summary: Services and versions that are switched off
+      description: |
+        From the headlines of Azure Updates and the Databricks release notes,
+        the nearest day first, those without a day last. A day that passed more
+        than 30 days ago is left out, and a notice without a day after 90 days.
+      responses:
+        '200':
+          description: All notices. The list can be empty.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoticeList'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+
   /api/sources:
     get:
       operationId: listSources
       summary: How fresh the news is, and which sources failed
       responses:
         '200':
-          description: All sources, news first, then community, then facts, each ordered by name.
+          description: >-
+            All sources, news first, then community, status pages and facts,
+            each ordered by name.
           content:
             application/json:
               schema:
@@ -514,7 +556,7 @@ components:
 
     ToolVersion:
       type: object
-      required: [version, support, support_ends_on, days_left]
+      required: [version, support, support_ends_on, days_left, released, latest, latest_date, latest_url]
       properties:
         version:
           type: string
@@ -533,6 +575,145 @@ components:
           description: >-
             Days from today (UTC) to `support_ends_on`. 0 on the last day,
             negative after it, null without a date.
+        released:
+          type: [string, 'null']
+          format: date
+          description: When the release line came out.
+        latest:
+          type: [string, 'null']
+          maxLength: 50
+          description: The newest patch of the line, such as "1.35.12". Null if it isn't known.
+        latest_date:
+          type: [string, 'null']
+          format: date
+        latest_url:
+          type: [string, 'null']
+          format: uri
+          pattern: '^https?://'
+          description: Release notes of the newest patch.
+
+    ProviderList:
+      type: object
+      required: [providers]
+      properties:
+        providers:
+          type: array
+          items:
+            $ref: '#/components/schemas/Provider'
+
+    Provider:
+      type: object
+      required: [id, name, page, tools, state, checked_at, current, incidents]
+      properties:
+        id:
+          type: string
+          description: As in `/api/sources`.
+        name:
+          type: string
+        page:
+          type: [string, 'null']
+          format: uri
+          pattern: '^https://'
+          description: The status page for people.
+        tools:
+          type: array
+          uniqueItems: true
+          description: The tools that run on this provider.
+          items:
+            $ref: '#/components/schemas/ToolId'
+        state:
+          type: string
+          enum: [incident, ok, unknown]
+          description: >-
+            "incident" if the page lists an open problem. "ok" only if the page
+            was read well in the last 3 hours. Else "unknown", which is not good
+            news.
+        checked_at:
+          type: [string, 'null']
+          format: date-time
+          description: Last time the page was read successfully.
+        current:
+          type: boolean
+          description: False if the last read failed or is more than 3 hours old.
+        incidents:
+          type: array
+          description: Open ones first, then planned, then fixed ones.
+          items:
+            $ref: '#/components/schemas/Incident'
+
+    Incident:
+      type: object
+      required: [id, title, url, note, state, started_at, updated_at, stale]
+      properties:
+        id:
+          type: string
+          pattern: '^[0-9a-f]{16}$'
+        title:
+          type: string
+          minLength: 1
+          maxLength: 300
+          description: Written by the provider, shown as text only.
+        url:
+          type: string
+          format: uri
+          pattern: '^https?://'
+        note:
+          type: string
+          maxLength: 200
+          description: The newest word of the provider. Empty if it has none.
+        state:
+          type: string
+          enum: [open, planned, resolved]
+        started_at:
+          type: [string, 'null']
+          format: date-time
+          description: For planned work, when it begins. Null if the page doesn't say.
+        updated_at:
+          type: string
+          format: date-time
+        stale:
+          type: boolean
+          description: An open problem without news for more than 7 days.
+
+    NoticeList:
+      type: object
+      required: [notices]
+      properties:
+        notices:
+          type: array
+          items:
+            $ref: '#/components/schemas/Notice'
+
+    Notice:
+      type: object
+      required: [source_id, source_name, headline, url, ends_on, days_left, published_at, tools]
+      properties:
+        source_id:
+          type: string
+        source_name:
+          type: string
+        headline:
+          type: string
+          minLength: 1
+          maxLength: 300
+        url:
+          type: string
+          format: uri
+          pattern: '^https?://'
+        ends_on:
+          type: [string, 'null']
+          format: date
+          description: The day the notice names. Null if it names none.
+        days_left:
+          type: [integer, 'null']
+        published_at:
+          type: [string, 'null']
+          format: date-time
+        tools:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/ToolId'
 
     SourceStatus:
       type: object
@@ -574,7 +755,7 @@ components:
           type: string
         kind:
           type: string
-          enum: [news, community, facts]
+          enum: [news, community, status, facts]
         topic:
           description: The topic of a news feed. Null for facts.
           oneOf:

@@ -109,12 +109,22 @@ test.describe('the main path', () => {
 
   test('support dates of the chosen versions', async ({ page }) => {
     await choose(page)
+    await expect(page.locator('#list')).toContainText('Update Kubernetes 1.32 to 1.32.9')
     await page.getByRole('link', { name: 'Versions', exact: true }).click()
-    await expect(page.locator('.support li b')).toHaveText(['PostgreSQL 13', 'Kubernetes 1.32', 'NGINX', 'Redis'])
-    await expect(page.locator('.support li').nth(0)).toContainText('Support ended')
-    await expect(page.locator('.support li').nth(1)).toContainText(/Support ends in 2[23] days/)
+    await expect(page.locator('.versions h3')).toHaveText(['PostgreSQL 13', 'Kubernetes 1.32', 'NGINX', 'Redis'])
+    await expect(page.locator('.versions li').nth(0)).toContainText('Support ended')
+    await expect(page.locator('.versions li').nth(1)).toContainText(/Support ends in 2[23] days/)
+    await expect(page.locator('.versions li').nth(1)).toContainText('1.32.9')
     await page.reload()
-    await expect(page.locator('.support li b')).toHaveCount(4)
+    await expect(page.locator('.versions h3')).toHaveCount(4)
+  })
+
+  test('the status page shows what the provider reports', async ({ page }) => {
+    await page.goto('/#/status')
+    const github = page.locator('.provider', { has: page.getByRole('heading', { name: 'GitHub', exact: true }) })
+    await expect(github.locator('.state')).toHaveText('Open problem')
+    await expect(github.getByRole('link', { name: /^Actions runs are delayed/ })).toHaveAttribute('href', 'https://status.example/incidents/1')
+    await expect(github).toContainText('Runs start late.')
   })
 
   test('a source that is gone is named, and the others arrive', async ({ page }) => {

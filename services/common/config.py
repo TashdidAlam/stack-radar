@@ -17,6 +17,26 @@ def _releases(source_id: str, name: str, url: str) -> dict:
     return _feed(source_id, name, "cloud", url)
 
 
+def _github(source_id: str, product: str, repository: str) -> dict:
+    """The releases of one repository, about every 2 hours (GitHub allows 60 requests an hour)."""
+    url = f"https://api.github.com/repos/{repository}/releases?per_page=20"
+    return _feed(
+        source_id,
+        f"{product} releases",
+        "cloud",
+        url,
+        kind="github",
+        product=product,
+        repository=repository,
+        every=115,
+        headers={"Accept": "application/vnd.github+json"},
+    )
+
+
+def _status(source_id: str, name: str, kind: str, url: str) -> dict:
+    return {"id": source_id, "name": name, "kind": kind, "url": url}
+
+
 BRIEF = {
     "news": [
         _feed("bleepingcomputer", "BleepingComputer", "security",
@@ -41,7 +61,7 @@ BRIEF = {
         _feed("aws-whats-new", "AWS What's New", "cloud",
               "https://aws.amazon.com/about-aws/whats-new/recent/feed/"),
         _feed("azure-updates", "Azure Updates", "cloud",
-              "https://www.microsoft.com/releasecommunications/api/v2/azure/rss"),
+              "https://www.microsoft.com/releasecommunications/api/v2/azure/rss", notices="azure"),
         _feed("kubernetes-blog", "Kubernetes Blog", "cloud", "https://kubernetes.io/feed.xml"),
         _feed("github-blog", "GitHub Blog", "cloud", "https://github.blog/feed/"),
         _feed("arstechnica", "Ars Technica", "cloud",
@@ -91,7 +111,7 @@ BRIEF = {
               "https://docs.cloud.google.com/feeds/gcp-release-notes.xml",
               prefix="Google Cloud release notes: "),
         _feed("databricks-releases", "Databricks release notes", "cloud",
-              "https://docs.databricks.com/aws/en/feed.xml"),
+              "https://docs.databricks.com/aws/en/feed.xml", notices="databricks"),
         # Tech
         _feed("lwn", "LWN", "cloud", "https://lwn.net/headlines/rss"),
         _feed("phoronix", "Phoronix", "cloud", "https://www.phoronix.com/rss.php"),
@@ -108,6 +128,30 @@ BRIEF = {
         _releases("python-blog", "Python blog", "https://blog.python.org/feeds/posts/default"),
         _releases("go-blog", "Go blog", "https://go.dev/blog/feed.atom"),
         _releases("rust-blog", "Rust blog", "https://blog.rust-lang.org/feed.xml"),
+        _github("kubernetes-releases", "Kubernetes", "kubernetes/kubernetes"),
+        _github("terraform-releases", "Terraform", "hashicorp/terraform"),
+        _github("argocd-releases", "Argo CD", "argoproj/argo-cd"),
+        _github("helm-releases", "Helm", "helm/helm"),
+        _github("grafana-releases", "Grafana", "grafana/grafana"),
+        _github("claudecode-releases", "Claude Code", "anthropics/claude-code"),
+    ],
+    # Open incidents and planned work of the providers (rule 56).
+    "status": [
+        _status("aws-status", "AWS", "aws", "https://status.aws.amazon.com/rss/all.rss"),
+        _status("azure-status", "Azure", "azure",
+                "https://azure.status.microsoft/en-us/status/feed/"),
+        _status("gcp-status", "Google Cloud", "google",
+                "https://status.cloud.google.com/incidents.json"),
+        _status("github-status", "GitHub", "statuspage",
+                "https://www.githubstatus.com/history.atom"),
+        _status("cloudflare-status", "Cloudflare", "statuspage",
+                "https://www.cloudflarestatus.com/history.atom"),
+        _status("claude-status", "Claude", "statuspage", "https://status.claude.com/history.atom"),
+        _status("openai-status", "OpenAI", "incidentio", "https://status.openai.com/history.atom"),
+        _status("hashicorp-status", "HashiCorp", "incidentio",
+                "https://status.hashicorp.com/history.atom"),
+        _status("gitlab-status", "GitLab", "statusio",
+                "https://api.status.io/1.0/status/5b36dc6502d06804c08349f7"),
     ],
     # Posts that people discuss. They are never news items (rules against noise, 4).
     "community": [
@@ -120,7 +164,7 @@ BRIEF = {
     "cisa": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
     "epss": "https://api.first.org/data/v1/epss?cve={cve}",
     "nvd": "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId={cve}",
-    "endoflife": "https://endoflife.date/api/{product}.json",
+    "endoflife": "https://endoflife.date/api/v1/products/full",
 }  # fmt: skip
 
 FACT_NAMES = {

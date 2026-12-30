@@ -1,7 +1,7 @@
 // Made-up answers in the form of docs/api.yaml, and a stand-in for the API in the browser.
 import { readFileSync } from 'node:fs'
 import { test as base, expect, type BrowserContext, type Request } from '@playwright/test'
-import type { Cve, Item, Post, Source, Status, Story, Tool, ToolVersion, Urgency } from '../src/api'
+import type { Cve, Item, Notice, Post, Provider, Source, Status, Story, Tool, ToolVersion, Urgency } from '../src/api'
 
 export { expect }
 
@@ -55,8 +55,12 @@ export function story(
   }
 }
 
-const version = (v: string, support: ToolVersion['support'], ends: string | null, days: number | null): ToolVersion =>
-  ({ version: v, support, support_ends_on: ends, days_left: days })
+export const version = (
+  v: string, support: ToolVersion['support'], ends: string | null, days: number | null, extra: Partial<ToolVersion> = {},
+): ToolVersion => ({
+  version: v, support, support_ends_on: ends, days_left: days,
+  released: null, latest: null, latest_date: null, latest_url: null, ...extra,
+})
 
 const tool = (id: string, name: string, group: string, logo: string | null, versions?: ToolVersion[]): Tool => ({
   id,
@@ -109,6 +113,8 @@ export interface Answers {
   tools: Tool[] | number
   refresh?: number | { due: number }
   posts?: Post[] | number
+  providers?: Provider[] | number
+  notices?: Notice[] | number
 }
 
 /** The policy of the web server, so that every test of the preview server runs under it. */
@@ -149,8 +155,12 @@ async function serve(context: BrowserContext): Promise<Api> {
         : route.fulfill({ status: 202, json: { at: new Date().toISOString(), ...answer } }))
     } else if (pathname.startsWith('/api/')) {
       if (pathname === '/api/sources') await held
-      const key = ({ '/api/sources': 'status', '/api/stories': 'stories', '/api/tools': 'tools', '/api/community': 'posts' } as const)[pathname as '/api/sources' | '/api/stories' | '/api/tools' | '/api/community']
-      const answer = key === 'posts' ? (api.answers.posts ?? []) : key ? api.answers[key] : 404
+      const keys = {
+        '/api/sources': 'status', '/api/stories': 'stories', '/api/tools': 'tools', '/api/community': 'posts',
+        '/api/incidents': 'providers', '/api/notices': 'notices',
+      } as const
+      const key = keys[pathname as keyof typeof keys]
+      const answer = key === 'posts' || key === 'providers' || key === 'notices' ? (api.answers[key] ?? []) : key ? api.answers[key] : 404
       if (typeof answer === 'number') {
         await route.fulfill({ status: answer, json: { error: { code: 'unavailable', message: 'Not now.' } } })
       } else {
