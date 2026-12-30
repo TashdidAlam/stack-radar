@@ -5,7 +5,7 @@ A news portal for security, AI and cloud news. You tell it which tools you use, 
 ## What it does
 
 - Shows the latest news from 20 feeds, filtered by security, AI and cloud. A headline opens the original site.
-- You choose your tools from a list of 45, with a version where it matters. The choice stays in your browser.
+- You choose your tools from a list of 95, in groups with logos or with ready-made sets, and a version where it matters. The choice stays in your browser. A link can carry it to another one.
 - The first page, Today, shows what to do now, this week and later, as a list and as a radar. It covers stories about your tools and support that ends soon, and you can mark each as done.
 - The page updates itself, has a Refresh button and catches up after the computer wakes from sleep. It has a light and a dark theme and works on a phone.
 - For a security hole it shows how severe it is, how likely an attack is, and if attackers already use it. What it doesn't know reads "unknown".
@@ -97,9 +97,9 @@ What does not work:
 
 - There is no public address and no load balancer. The portal on EKS opens only through the tunnel, with the owner's AWS login.
 - Two sites about the same news often stay two cards. The rules are strict: two cards are better than one wrong card.
-- A tool is found only by its name in the headline or the short text. "Amazon ECS" doesn't count as AWS. Go, Rust, React and Helm are also normal words, so some of their news is missed.
+- A tool is found only by its name in the headline or the short text. "Amazon ECS" doesn't count as AWS. Go, Rust, React, Helm and Snowflake are also normal words, so some of their news is missed.
 - Some words fool it: "Sonnet 4-bay" counts as Claude, "Maya codex" as OpenAI.
-- The tool test got 92 of 100 real headlines right before any change (the goal is 90). After adding the missed names it got 98, so 98 is not an independent number.
+- The tool test got 97 of 100 real headlines right with 95 tools, labelled before the matching ran (the goal is 90).
 - Your version only changes the support dates. News is shown for every version.
 - Every entry of the Kubernetes CVE feed counts as Kubernetes, also one about an add-on.
 - After a start, severity comes in slowly, because NVD is asked about one hole every 6.5 seconds. Until then it reads "unknown".

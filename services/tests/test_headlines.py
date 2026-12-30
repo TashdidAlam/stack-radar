@@ -2,7 +2,7 @@
 
 headlines.json holds headline, link and the tools a reader sees named in the headline.
 A product name that plainly belongs to a tool counts as naming it (GPT-6.3 and Codex:
-OpenAI; Sonnet and Opus: Claude). "Amazon ECS" alone does not name AWS.
+OpenAI; Sonnet and Opus: Claude). "AWS" in a headline names AWS, also beside one of its services.
 """
 
 import json

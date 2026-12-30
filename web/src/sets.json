@@ -1,0 +1,8 @@
+[
+  { "name": "AWS and Kubernetes", "tools": ["aws", "amazon-eks", "amazon-ec2", "amazon-s3", "aws-lambda", "kubernetes", "docker", "helm", "terraform", "github-actions"] },
+  { "name": "Azure and Databricks", "tools": ["azure", "azure-kubernetes-service", "azure-devops", "azure-functions", "azure-sql", "entra-id", "databricks", "microsoft-fabric", "kubernetes", "terraform"] },
+  { "name": "Linux servers", "tools": ["linux", "ubuntu", "debian", "nginx", "openssl", "openssh", "docker", "postgresql", "redis"] },
+  { "name": "Web apps", "tools": ["nodejs", "typescript", "react", "python", "postgresql", "redis", "nginx", "github", "github-actions", "docker"] },
+  { "name": "Windows and Microsoft", "tools": ["windows", "microsoft-exchange", "sharepoint", "sql-server", "entra-id", "dotnet", "azure"] },
+  { "name": "AI", "tools": ["openai", "claude", "gemini", "hugging-face", "github-copilot", "amazon-bedrock", "ollama", "python"] }
+]

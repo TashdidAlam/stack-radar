@@ -1,5 +1,9 @@
 """3a-7 and 3a-18: finding tools, and mistakes in tools.yaml."""
 
+import json
+import re
+from pathlib import Path
+
 import pytest
 import yaml
 
@@ -48,26 +52,72 @@ def test_snippet_counts_and_a_cve_in_it_counts_for_the_headline(known_tools):
 
 
 def test_the_list_of_rule_12(known_tools):
-    names = [
-        "AWS", "Amazon EC2", "Amazon EKS", "Amazon RDS", "Amazon S3", "AWS Lambda", "Azure",
-        "Azure Kubernetes Service", "Google Cloud", "Kubernetes", "Docker", "containerd", "Helm",
-        "Argo CD", "Terraform", "NGINX", "Prometheus", "Grafana", "GitHub", "GitHub Actions",
-        "GitLab", "Jenkins", "Linux", "Ubuntu", "Debian", "Windows", "macOS", "Python", "Node.js",
-        "Go", "Java", "Rust", "PHP", "React", "PostgreSQL", "MySQL", "Redis", "MongoDB",
-        "Databricks", "OpenSSL", "Chrome", "OpenAI", "Claude", "Gemini", "Hugging Face",
-    ]  # fmt: skip
-    assert sorted(tool.name for tool in known_tools) == sorted(names)
-    assert {tool.name for tool in known_tools if tool.ambiguous} == {"Go", "Rust", "React", "Helm"}
+    assert 90 <= len(known_tools) <= 100
+    assert len({tool.name.casefold() for tool in known_tools}) == len(known_tools)
+    assert {tool.group for tool in known_tools} == set(tools.GROUPS)
+    assert {tool.name for tool in known_tools if tool.ambiguous} == {
+        "Go", "Rust", "React", "Helm", "Snowflake",
+    }  # fmt: skip
+
+
+def web(name):
+    return (Path(__file__).resolve().parents[2] / "web" / "src" / name).read_text(encoding="utf-8")
+
+
+def test_the_web_app_knows_every_group_logo_and_tool_of_a_set(known_tools):
+    groups = re.findall(r"^  \['([a-z]+)', '", web("stack.ts"), re.MULTILINE)
+    assert tuple(groups) == tools.GROUPS
+    logos = web("logos.ts")
+    for tool in known_tools:
+        if tool.logo and tool.logo.startswith("devicon:"):
+            assert f"  '{tool.logo}': " in logos, tool.id
+        elif tool.logo:
+            assert f"  {tool.logo}: " in logos, tool.id
+    ids = {tool.id for tool in known_tools}
+    for ready in json.loads(web("sets.json")):
+        assert set(ready["tools"]) <= ids, ready["name"]
+
+
+@pytest.mark.parametrize(
+    ("headline", "expected"),
+    [
+        ("Cisco IOS XE flaw is being exploited", ["cisco"]),
+        ("Apple ships iOS 27.1", ["ios"]),
+        ("Franz Kafka wrote it first", []),
+        ("Kafka 4.3 adds tiered storage", ["apache-kafka"]),
+        ("Cisco Talos finds a new botnet", []),
+        ("Improve airflow in your server room", []),
+        ("The MySQL Server 9.6 release", ["mysql"]),
+        ("Microsoft SQL Server patch", ["sql-server"]),
+        ("ASP.NET Core flaw, CVE-2026-0002", ["dotnet"]),
+        ("Visit example.net today", []),
+        ("Snowflakes fall in the south", []),
+        ("Azure AD sign-ins fail", ["entra-id"]),
+        ("GitHub Copilot gets agents", ["github-copilot"]),
+        ("Ivanti and Fortinet warn of FortiOS attacks", ["fortinet", "ivanti"]),
+        ("Red Hat Enterprise Linux 11 is out", ["rhel"]),
+    ],
+)
+def test_the_new_tools_stay_narrow(known_tools, headline, expected):
+    assert found(known_tools, headline) == expected
 
 
 @pytest.mark.parametrize(
     ("entries", "message"),
     [
-        ([{"id": "a", "name": "A"}, {"id": "a", "name": "B"}], r"entry 2 .*'a'.*double id"),
+        (
+            [{"id": "a", "name": "A", "group": "ai"}, {"id": "a", "name": "B", "group": "ai"}],
+            r"entry 2 .*'a'.*double id",
+        ),
         ([{"id": "a"}], r"entry 1 .*id 'a'.*'name' is missing"),
         ([{"name": "A"}], r"entry 1 .*name 'A'.*'id' is missing"),
         ([{"id": "a", "name": "A", "speling": []}], r"entry 1 .*unknown keys"),
-        ([{"id": "a", "name": "A", "spellings": "x"}], r"'spellings' must be a list"),
+        (
+            [{"id": "a", "name": "A", "group": "ai", "spellings": "x"}],
+            r"'spellings' must be a list",
+        ),
+        ([{"id": "a", "name": "A"}], r"'group' is missing"),
+        ([{"id": "a", "name": "A", "group": "ai", "logo": "../x"}], r"'logo' is not"),
     ],
 )
 def test_a_mistake_names_the_entry(tmp_path, entries, message):

@@ -29,7 +29,7 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 9. Text covered by one of the tool's "must not match" phrases doesn't count. The same name elsewhere in the text still does.
 10. The longest name wins: "GitHub Actions" is GitHub Actions, not GitHub as well.
 11. The reader's version doesn't filter stories. It is used for support dates only.
-12. `tools.yaml` starts with: AWS, Amazon EC2, Amazon EKS, Amazon RDS, Amazon S3, AWS Lambda, Azure, Azure Kubernetes Service, Google Cloud, Kubernetes, Docker, containerd, Helm, Argo CD, Terraform, NGINX, Prometheus, Grafana, GitHub, GitHub Actions, GitLab, Jenkins, Linux, Ubuntu, Debian, Windows, macOS, Python, Node.js, Go, Java, Rust, PHP, React, PostgreSQL, MySQL, Redis, MongoDB, Databricks, OpenSSL, Chrome, OpenAI, Claude, Gemini, Hugging Face.
+12. `tools.yaml` holds about 90 tools: cloud providers and their main services, containers, infrastructure as code, code and pipelines, monitoring, web, network and security products, operating systems, languages, databases, apps and AI. Each tool has a group and, where an open icon set has one, a logo. The IDs never change. When `matcher` starts, it finds the tools of the stored items of the last 14 days again, so a changed file counts for old news too. Stories stay as they are.
 
 ### When two items are the same story
 
@@ -92,7 +92,7 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 
 ### Reader
 
-30. The chosen tools and versions, what is done, the theme, the row height and the time of the last visit stay in the browser. No request carries them. The web app loads all stories of the last 14 days in one answer and picks out the reader's own.
+30. The chosen tools and versions, what is done, the theme, the row height and the time of the last visit stay in the browser. No request carries them, also not for a logo: the logos are part of the app. The web app loads all stories of the last 14 days in one answer and picks out the reader's own.
 31. The topic filter is only on the News page, so it can't hide something urgent. The sentence at the top of Today says no more than we know: a story is linked to the reader's tool (rule 7) and, for `exploited` and `high`, also names such a security hole. It never says that the hole is in that tool.
 32. "Nothing affects your tools" is never said alone if a news source failed or was not read yet, an item is pending, the news is out of date, or the last update of the page failed. The page says which of these it is in the same place, for example "12 new items are still being checked".
 33. A story about the reader's tools and a support date that is due can be marked as **done**, and the mark can be taken back. What is done moves to a closed group "Done" at the end of the list on Today, with the number in it. It doesn't count for the sentence at the top and has no dot on the radar. A done story stays in the news list, marked as done. A done support date comes back when its state changes, such as from `ends_soon` to `ended`.
@@ -107,6 +107,13 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 39. The radar has four sectors: security holes, end of support, new versions and outages. The last two read "not checked yet", as their data does not exist. The three rings are the groups of rule 22. Each dot stands for one thing to do, has the shape of its level and opens it. The list holds everything the radar shows.
 40. Keys: `j` and `k` go to the next and the previous row, `o` opens the original article, `e` marks as done, `r` refreshes, `Esc` closes the story panel. They do nothing while the reader types or holds Ctrl, Alt or the Windows key.
 41. The page follows the light or dark theme of the system until the reader chooses one, and also when the system changes while it is open.
+
+### My stack
+
+42. My stack lists the tools in groups, in a fixed order, each with its logo or its initials. A search field filters by name. The chosen tools stand in one place, where each can be removed, on a phone above the groups.
+43. A **ready-made set** adds its tools that are not chosen yet, without versions, and keeps the rest of the choice. The sets are AWS and Kubernetes, Azure and Databricks, Linux servers, Web apps, Windows and Microsoft, and AI. None is chosen in advance.
+44. **The link** is the address of the portal, then `#/use/` and the chosen IDs. It holds no versions. What stands behind the `#` is not sent to a server. Opening it changes nothing by itself: the page lists the tools and asks to add them, to replace the choice, or to keep it. Tools that stay keep their version, and unknown IDs are ignored.
+45. Adding a set or a link, replacing and removing all can be undone.
 
 ## Acceptance criteria
 
@@ -125,6 +132,13 @@ Version 2.0 step 2 replaced the screens of version 1. The design is `docs/design
 - **2-7** Everything can be reached and used with the keyboard, with a visible focus. Controls and rows have a name and a role for a screen reader. Text has a contrast of at least 4.5:1 in light and dark. At 375 px, 390 px and 1280 px nothing is cut off, the page doesn't scroll sideways and no two labels on the radar overlap. With reduced motion set, nothing moves.
 - **2-8** Colours, font sizes and spacing are CSS variables at the top of `web/src/style.css`. The pages show only real data.
 - **2-9** Refresh, the self-updating page and a run after sleep mode work by rules 26, 37 and 38.
+
+### Step 3 of 2.0: My stack
+
+- **3-1** About 90 tools in groups with logos (rules 12 and 42). The portal loads no logo from anywhere else.
+- **3-2** Rules 43 to 45 hold.
+- **3-3** At least 90 of 100 fresh headlines get the right tools (test as in 4-3).
+- **3-4** Keyboard, names for a screen reader, contrast and 390 px hold as in 2-7, in light and dark.
 
 ### Step 3a: Backend
 
@@ -176,7 +190,7 @@ Version 2.0 step 2 replaced the screens of version 1. The design is `docs/design
 
 - **4-1** `docker compose up --build` on a fresh clone starts all services, the web app included. The portal opens at `http://localhost:8080` with real news at most 5 minutes after the containers run. (D1)
 - **4-2** Browser tests cover: choose tools, see them first in the right order, mark a story as done, filter, open a story, support dates, reload. They run with one command against the local feed server. (R1 to R6, D2)
-- **4-3** Headline test: 100 real headlines, labelled by hand before the matching runs. At least 50 name a tool from `tools.yaml`. Only the headline is given to the matching. At least 90 get exactly the right set of tools. Every miss is listed. The file holds headlines, links and labels only. (D3)
+- **4-3** Headline test: 100 real headlines, labelled by hand before the matching runs (last renewed in step 3 of 2.0). At least 50 name a tool from `tools.yaml`. Only the headline is given to the matching. At least 90 get exactly the right set of tools. Every miss is listed. The file holds headlines, links and labels only. (D3)
 - **4-4** 10,000 different made-up items, at least 2,000 of them sent twice, three copies of `matcher`, one killed on the way. A count in the database shows 10,000 items, each once, each with one story, and an empty queue. The items form clear groups as in 3a-16, and the story count is the expected one. (D4)
 - **4-5** With each fact source off in turn, no page shows a CVE as harmless or "Lower risk" because of it. (D5)
 - **4-6** The attack report covers the six attacks in `.claude/agents/security.md`, each with input and result. No script from a feed runs in the browser, and no service stops for good. (D6)

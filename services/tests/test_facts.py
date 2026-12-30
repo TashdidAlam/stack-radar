@@ -187,6 +187,8 @@ def test_support_dates(conn, client, sources, feed_server, known_tools):
     assert found["python"] == {
         "id": "python",
         "name": "Python",
+        "group": "languages",
+        "logo": "python",
         "has_versions": True,
         "versions": [],
         "support_checked_at": None,

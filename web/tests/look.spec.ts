@@ -177,6 +177,7 @@ test('2-7: everything can be reached and used with the keyboard, with a visible 
   }
 
   await page.goto('/')
+  await expect(page.locator('#list .open').first()).toBeVisible()
   await tabThrough('today')
   for (const address of ['news', 'tools', 'support', `story/${stories[1].id}`]) {
     await page.goto(`/#/${address}`)

@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from common import db
-from matcher.queue import process_one
+from matcher.queue import process_one, rematch
 
 SERVICES = Path(__file__).parents[1]
 GROUPS = 2500  # by CVE and by headline in turn, 4 items each
@@ -152,3 +152,17 @@ def test_an_item_held_by_another_copy_is_skipped(conn, put, known_tools):
         assert process_one(conn, known_tools) is False
     rows = conn.execute("SELECT headline FROM items WHERE pending_since IS NULL").fetchall()
     assert [row["headline"] for row in rows] == ["Free to take"]
+
+
+def test_a_changed_tool_list_counts_for_stored_items_too(conn, put, match, known_tools):
+    put("a", "A hole in NGINX")
+    put("a", "Nothing to see here", key="other")
+    match()
+    conn.execute("UPDATE items SET tools = '{}'")  # as matched by a list without NGINX
+    stories = conn.execute("SELECT story_id FROM items ORDER BY id").fetchall()
+
+    assert rematch(conn, known_tools) == 1
+    rows = conn.execute("SELECT tools, story_id FROM items ORDER BY id").fetchall()
+    assert [row["tools"] for row in rows] == [["nginx"], []]
+    assert [{"story_id": row["story_id"]} for row in rows] == stories
+    assert rematch(conn, known_tools) == 0

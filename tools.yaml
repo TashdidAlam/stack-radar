@@ -5,110 +5,349 @@
 #   spellings  other names that count the same way
 #   not        phrases whose text does not count for this tool
 #   ambiguous  the name is also a normal word: see rule 8
+#   group      where My stack lists it: one of GROUPS in services/common/tools.py
+#   logo       a Simple Icons slug or devicon:<name>, see web/src/logos.ts; without it the initials
 #   eol        product name at endoflife.date; without it versions don't matter
 
 - id: aws
   name: AWS
+  group: cloud
+  logo: devicon:amazonwebservices
   spellings: [Amazon Web Services]
+- id: azure
+  name: Azure
+  group: cloud
+  logo: devicon:azure
+  spellings: [Microsoft Azure]
+- id: google-cloud
+  name: Google Cloud
+  group: cloud
+  logo: googlecloud
+  spellings: [GCP, Google Cloud Platform]
+- id: cloudflare
+  name: Cloudflare
+  group: cloud
+  logo: cloudflare
 - id: amazon-ec2
   name: Amazon EC2
+  group: aws
+  logo: devicon:amazonwebservices
   spellings: [EC2]
 - id: amazon-eks
   name: Amazon EKS
+  group: aws
+  logo: devicon:amazonwebservices
   spellings: [EKS, Amazon Elastic Kubernetes Service, Elastic Kubernetes Service]
   eol: amazon-eks
-- id: amazon-rds
-  name: Amazon RDS
-  spellings: [RDS]
-  not: [Windows RDS]
-- id: amazon-s3
-  name: Amazon S3
-  spellings: [S3, AWS S3]
+- id: amazon-ecs
+  name: Amazon ECS
+  group: aws
+  logo: devicon:amazonwebservices
+  spellings: [ECS, Amazon Elastic Container Service, Elastic Container Service]
 - id: aws-lambda
   name: AWS Lambda
+  group: aws
+  logo: devicon:amazonwebservices
   spellings: [Lambda function, Lambda functions]
   eol: aws-lambda
-- id: azure
-  name: Azure
-  spellings: [Microsoft Azure]
+- id: amazon-s3
+  name: Amazon S3
+  group: aws
+  logo: devicon:amazonwebservices
+  spellings: [S3, AWS S3]
+- id: amazon-rds
+  name: Amazon RDS
+  group: aws
+  logo: devicon:amazonwebservices
+  spellings: [RDS]
+  not: [Windows RDS]
+- id: amazon-dynamodb
+  name: Amazon DynamoDB
+  group: aws
+  logo: devicon:amazonwebservices
+  spellings: [DynamoDB]
+- id: amazon-cloudfront
+  name: Amazon CloudFront
+  group: aws
+  logo: devicon:amazonwebservices
+  spellings: [CloudFront]
+- id: amazon-bedrock
+  name: Amazon Bedrock
+  group: aws
+  logo: devicon:amazonwebservices
+  spellings: [Bedrock AgentCore, AWS Bedrock]
+- id: amazon-sagemaker
+  name: Amazon SageMaker
+  group: aws
+  logo: devicon:amazonwebservices
+  spellings: [SageMaker]
 - id: azure-kubernetes-service
   name: Azure Kubernetes Service
+  group: azure
+  logo: devicon:azure
   spellings: [AKS]
   eol: azure-kubernetes-service
-- id: google-cloud
-  name: Google Cloud
-  spellings: [GCP, Google Cloud Platform]
+- id: azure-devops
+  name: Azure DevOps
+  group: azure
+  logo: devicon:azuredevops
+- id: azure-functions
+  name: Azure Functions
+  group: azure
+  logo: devicon:azure
+- id: azure-sql
+  name: Azure SQL
+  group: azure
+  logo: devicon:azure
+  spellings: [Azure SQL Database, Azure SQL Managed Instance]
+- id: azure-app-service
+  name: Azure App Service
+  group: azure
+  logo: devicon:azure
+- id: entra-id
+  name: Microsoft Entra ID
+  group: azure
+  logo: devicon:azure
+  spellings: [Entra ID, Microsoft Entra, Azure AD, Azure Active Directory]
 - id: kubernetes
   name: Kubernetes
+  group: containers
+  logo: kubernetes
   spellings: [K8s, kubectl, kubelet, kube-apiserver]
   eol: kubernetes
 - id: docker
   name: Docker
+  group: containers
+  logo: docker
   spellings: [Docker Engine, Docker Desktop, Docker Hub]
   eol: docker-engine
 - id: containerd
   name: containerd
+  group: containers
+  logo: containerd
   eol: containerd
+- id: podman
+  name: Podman
+  group: containers
+  logo: podman
+  eol: podman
 - id: helm
   name: Helm
+  group: containers
+  logo: helm
   ambiguous: true
   spellings: [Helm chart, Helm charts]
   not: [at the helm, take the helm, takes the helm, took the helm]
 - id: argo-cd
   name: Argo CD
+  group: containers
+  logo: argo
   spellings: [ArgoCD]
   eol: argo-cd
+- id: istio
+  name: Istio
+  group: containers
+  logo: istio
+  eol: istio
+- id: openshift
+  name: OpenShift
+  group: containers
+  logo: redhatopenshift
+  spellings: [Red Hat OpenShift]
+  eol: red-hat-openshift
 - id: terraform
   name: Terraform
+  group: iac
+  logo: terraform
   eol: terraform
-- id: nginx
-  name: NGINX
-  eol: nginx
-- id: prometheus
-  name: Prometheus
-  eol: prometheus
-- id: grafana
-  name: Grafana
-  eol: grafana
+- id: opentofu
+  name: OpenTofu
+  group: iac
+  logo: opentofu
+  eol: opentofu
+- id: ansible
+  name: Ansible
+  group: iac
+  logo: ansible
+  eol: ansible-core
+- id: hashicorp-vault
+  name: HashiCorp Vault
+  group: iac
+  logo: vault
+  eol: hashicorp-vault
 - id: github
   name: GitHub
+  group: cicd
+  logo: github
 - id: github-actions
   name: GitHub Actions
+  group: cicd
+  logo: githubactions
   spellings: [GitHub Action]
 - id: gitlab
   name: GitLab
+  group: cicd
+  logo: gitlab
   eol: gitlab
 - id: jenkins
   name: Jenkins
+  group: cicd
+  logo: jenkins
   eol: jenkins
+- id: prometheus
+  name: Prometheus
+  group: monitoring
+  logo: prometheus
+  eol: prometheus
+- id: grafana
+  name: Grafana
+  group: monitoring
+  logo: grafana
+  eol: grafana
+- id: datadog
+  name: Datadog
+  group: monitoring
+  logo: datadog
+- id: splunk
+  name: Splunk
+  group: monitoring
+  logo: splunk
+  eol: splunk
+- id: elasticsearch
+  name: Elasticsearch
+  group: monitoring
+  logo: elasticsearch
+  eol: elasticsearch
+- id: opentelemetry
+  name: OpenTelemetry
+  group: monitoring
+  logo: opentelemetry
+  spellings: [OTel]
+- id: zabbix
+  name: Zabbix
+  group: monitoring
+  eol: zabbix
+- id: nginx
+  name: NGINX
+  group: network
+  logo: nginx
+  eol: nginx
+- id: apache-http-server
+  name: Apache HTTP Server
+  group: network
+  logo: apache
+  spellings: [Apache httpd, httpd]
+  eol: apache-http-server
+- id: apache-tomcat
+  name: Apache Tomcat
+  group: network
+  logo: apachetomcat
+  spellings: [Tomcat]
+  eol: tomcat
+- id: haproxy
+  name: HAProxy
+  group: network
+  logo: haproxy
+  eol: haproxy
+- id: openssl
+  name: OpenSSL
+  group: network
+  logo: openssl
+  eol: openssl
+- id: openssh
+  name: OpenSSH
+  group: network
+- id: fortinet
+  name: Fortinet
+  group: network
+  logo: fortinet
+  spellings: [FortiOS, FortiGate, FortiWeb, FortiProxy, FortiManager, FortiClient, FortiSIEM]
+- id: cisco
+  name: Cisco
+  group: network
+  logo: cisco
+  spellings: [IOS XE]
+  not: [Cisco Talos]
+- id: citrix
+  name: Citrix
+  group: network
+  logo: citrix
+  spellings: [NetScaler]
+- id: palo-alto
+  name: Palo Alto Networks
+  group: network
+  logo: paloaltonetworks
+  spellings: [PAN-OS]
+- id: vmware
+  name: VMware
+  group: network
+  logo: vmware
+  spellings: [ESXi, vCenter, vSphere]
+- id: ivanti
+  name: Ivanti
+  group: network
 - id: linux
   name: Linux
+  group: os
+  logo: linux
   eol: linux
 - id: ubuntu
   name: Ubuntu
+  group: os
+  logo: ubuntu
   eol: ubuntu
 - id: debian
   name: Debian
+  group: os
+  logo: debian
   eol: debian
+- id: rhel
+  name: Red Hat Enterprise Linux
+  group: os
+  logo: redhat
+  spellings: [RHEL]
+  eol: rhel
 - id: windows
   name: Windows
+  group: os
+  logo: devicon:windows11
   spellings: [Windows Server]
   not: [windows of opportunity, maintenance windows, context windows]
   eol: windows
 - id: macos
   name: macOS
+  group: os
+  logo: macos
   spellings: [Mac OS X]
   eol: macos
+- id: ios
+  name: iOS
+  group: os
+  logo: ios
+  spellings: [iPadOS]
+  not: [Cisco IOS, IOS XE, IOS XR]
+  eol: ios
+- id: android
+  name: Android
+  group: os
+  logo: android
+  eol: android
 - id: python
   name: Python
+  group: languages
+  logo: python
   not: [Monty Python]
   eol: python
 - id: nodejs
   name: Node.js
+  group: languages
+  logo: nodedotjs
   spellings: [NodeJS]
   eol: nodejs
 - id: go
   name: Go
+  group: languages
+  logo: go
   ambiguous: true
   spellings:
     - Golang
@@ -122,10 +361,24 @@
   eol: go
 - id: java
   name: Java
+  group: languages
+  logo: devicon:java
   spellings: [OpenJDK, JDK]
   eol: oracle-jdk
+- id: dotnet
+  name: .NET
+  group: languages
+  logo: dotnet
+  spellings: [ASP.NET, ASP.NET Core, .NET Core]
+  eol: dotnet
+- id: typescript
+  name: TypeScript
+  group: languages
+  logo: typescript
 - id: rust
   name: Rust
+  group: languages
+  logo: rust
   ambiguous: true
   spellings:
     - Rust compiler
@@ -137,48 +390,132 @@
   eol: rust
 - id: php
   name: PHP
+  group: languages
+  logo: php
   eol: php
 - id: react
   name: React
+  group: languages
+  logo: react
   ambiguous: true
   spellings: [React.js, ReactJS, React Native, React Server Components]
   not: [React to]
   eol: react
+- id: spring-boot
+  name: Spring Boot
+  group: languages
+  logo: springboot
+  spellings: [Spring Framework, Spring Security]
+  eol: spring-boot
 - id: postgresql
   name: PostgreSQL
+  group: data
+  logo: postgresql
   spellings: [Postgres]
   eol: postgresql
 - id: mysql
   name: MySQL
+  group: data
+  logo: mysql
   eol: mysql
+- id: sql-server
+  name: SQL Server
+  group: data
+  logo: devicon:microsoftsqlserver
+  spellings: [Microsoft SQL Server, MSSQL]
+  eol: mssqlserver
+- id: oracle-database
+  name: Oracle Database
+  group: data
+  logo: devicon:oracle
+  spellings: [Oracle DB]
+  eol: oracle-database
 - id: redis
   name: Redis
+  group: data
+  logo: redis
   eol: redis
 - id: mongodb
   name: MongoDB
+  group: data
+  logo: mongodb
   eol: mongodb
+- id: apache-kafka
+  name: Apache Kafka
+  group: data
+  logo: apachekafka
+  spellings: [Kafka]
+  not: [Franz Kafka]
+  eol: apache-kafka
+- id: apache-airflow
+  name: Apache Airflow
+  group: data
+  logo: apacheairflow
+  eol: apache-airflow
 - id: databricks
   name: Databricks
-- id: openssl
-  name: OpenSSL
-  eol: openssl
+  group: data
+  logo: databricks
+- id: snowflake
+  name: Snowflake
+  group: data
+  logo: snowflake
+  ambiguous: true
+  spellings: [Snowflake Data Cloud, Snowflake Cortex]
+- id: microsoft-fabric
+  name: Microsoft Fabric
+  group: data
 - id: chrome
   name: Chrome
+  group: apps
+  logo: googlechrome
   spellings: [Google Chrome]
   eol: chrome
+- id: wordpress
+  name: WordPress
+  group: apps
+  logo: wordpress
+- id: microsoft-exchange
+  name: Microsoft Exchange
+  group: apps
+  spellings: [Exchange Server, Exchange Online]
+  eol: msexchange
+- id: sharepoint
+  name: SharePoint
+  group: apps
+  eol: sharepoint
 - id: openai
   name: OpenAI
+  group: ai
   # "GPT" alone is also a kind of partition table.
   spellings: [ChatGPT, Codex, GPT-4, GPT-4o, GPT-5, GPT-6, GPT-Live]
   not: [Codex Alimentarius]
 - id: claude
   name: Claude
+  group: ai
+  logo: claude
   # "Opus" alone is also an audio codec, "Sonnet" a poem.
   spellings: [Claude Code, Sonnet and Opus, Opus and Sonnet, Opus 4, Opus 5, Sonnet 4, Sonnet 5]
   not: [Jean-Claude]
 - id: gemini
   name: Gemini
+  group: ai
+  logo: googlegemini
   not: [Project Gemini]
+- id: github-copilot
+  name: GitHub Copilot
+  group: ai
+  logo: githubcopilot
 - id: hugging-face
   name: Hugging Face
+  group: ai
+  logo: huggingface
   spellings: [HuggingFace]
+- id: deepseek
+  name: DeepSeek
+  group: ai
+  logo: deepseek
+- id: ollama
+  name: Ollama
+  group: ai
+  logo: ollama
