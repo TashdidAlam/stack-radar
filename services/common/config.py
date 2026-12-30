@@ -115,7 +115,7 @@ BRIEF = {
          "url": "https://hn.algolia.com/api/v1/search_by_date?tags=story&hitsPerPage=200"
                 "&numericFilters=points%3E50,created_at_i%3E{since}"},
         {"id": "lobsters", "name": "Lobsters", "kind": "lobsters",
-         "url": "https://lobste.rs/rss", "every": 115},  # minutes; 2 hours, as the feed asks, with hourly runs
+         "url": "https://lobste.rs/rss", "every": 115},  # minutes: every 2nd hourly run
     ],
     "cisa": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
     "epss": "https://api.first.org/data/v1/epss?cve={cve}",
