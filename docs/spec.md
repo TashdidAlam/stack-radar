@@ -5,6 +5,7 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 ## Words
 
 - **Item**: one entry of one news feed. **Story**: one or more items about the same thing, shown as one card. **Post**: one entry of Hacker News or Lobsters. It is never an item.
+- **Incident**: one problem or planned work on the status page of a provider. **Notice**: a headline that says something is switched off. Neither is a story.
 - **Time of an item**: the date in the feed. If there is none, it can't be read, or it is more than 1 hour in the future, it is the time we first saw the item, and the card says "date unknown, first seen ...".
 - **Time of a story**: the time of its newest item.
 
@@ -67,12 +68,12 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 | 4 | `lower` | all three facts are known, none fits above | Lower risk |
 | 5 | `news` | no CVE and not a security story | (no label) |
 
-22. **Today** lists the things to do in three groups. **Now**: stories about the reader's tools at the levels `exploited` and `high`, and support that has ended or ends today. **This week**: the level `unknown`, and support that ends in 7 days or less. **Later**: the level `lower`, and support that ends later but within the 90 days of rule 24. In a group, security holes come first, by level and then newest first, then support dates. All of them are shown. Stories of the level `news` are not things to do. The news list is ordered newest first.
+22. **Today** lists the things to do in three groups. **Now**: stories about the reader's tools at the levels `exploited` and `high`, open problems at their providers (rule 57), and support that has ended or ends today. **This week**: the level `unknown`, and support that ends in 7 days or less. **Later**: the level `lower`, support that ends later but within the 90 days of rule 24, and new patches (rule 58). In a group, security holes come first, by level and then newest first, then open problems, support dates and patches. All of them are shown. Stories of the level `news` are not things to do. The news list is ordered newest first.
 23. When a fact changes, the level of the story changes with it, without a new item.
 
 ### Support dates
 
-24. The end of support is the `eol` value of endoflife.date, read once a day. The reader picks one version per tool.
+24. The end of support and the newest versions come from the list of all products of endoflife.date, read once a day in one request. The end date is `eolFrom`. The reader picks one version per tool.
 
 | State | When | Shown |
 |---|---|---|
@@ -85,8 +86,8 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 
 ### Sources
 
-26. `fetcher` runs once at the start and then every hour. With `docker compose` it keeps running and does this itself: it also runs when the page asks for a refresh (rule 38), about a minute after the computer wakes from sleep, and a minute after a run that failed as a whole. On Kubernetes a schedule starts it, it does one run and ends, and nobody listens for a refresh. Two reads of the same feed are at least 30 minutes apart, also after a restart, a failure or a refresh, or if two runs overlap; a feed that is not due is left out of the run. It sends back `ETag` and `Last-Modified`; "not changed" is a success.
-27. A source has failed if it can't be reached, answers with an error, takes over 30 seconds, sends over 10 MB, redirects more than 3 times or to a private network address, can't be read as what it should be, or is a feed without entries. The reason is logged and shown. Its old stories stay, and all other sources go on.
+26. `fetcher` runs once at the start and then every hour. With `docker compose` it keeps running and does this itself: it also runs when the page asks for a refresh (rule 38), about a minute after the computer wakes from sleep, and a minute after a run that failed as a whole. On Kubernetes a schedule starts it, it does one run and ends, and nobody listens for a refresh. Two reads of the same feed are at least 30 minutes apart, also after a restart, a failure or a refresh, or if two runs overlap; a feed that is not due is left out of the run. It sends back `ETag` and `Last-Modified`; "not changed" is a success. Release feeds and community sites are read about every 2 hours (rules 46 and 55), status pages every hour, and the list of endoflife.date at most every 30 minutes.
+27. A source has failed if it can't be reached, answers with an error, takes over 30 seconds, sends over 10 MB, redirects more than 3 times or to a private network address, can't be read as what it should be, or is a feed without entries. The status pages of AWS, Azure and GitLab list only what is going on, so an empty answer of them is good. The reason is logged and shown. Its old stories and incidents stay, and all other sources go on.
 27a. News feeds are read in RSS 2.0, Atom and RSS 1.0 form. A feed whose headlines are only dates, the release notes of Google Cloud, gets its name in front of each headline. Items older than 90 days are deleted when their feed, read again, no longer lists them; posts older than 90 days are deleted at every run.
 28. The addresses come from the list in the brief. A deployment can replace them in its configuration, for tests with a local feed server. A request to the portal can't.
 29. An item is **pending** from the moment it is stored or corrected until `matcher` is done with it. Missing facts don't keep it pending. An item that `matcher` can't handle is logged with its source and link, stays pending and doesn't block the others. Once its time is more than 14 days ago it no longer counts as pending, because its story would not be shown anyway. A source is `ok` only once its new items are stored. The news is out of date if no feed was read successfully in the last 3 hours, or if an item has been pending for more than 1 hour.
@@ -95,8 +96,8 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 
 30. The chosen tools and versions, what is done, the theme, the row height and the time of the last visit stay in the browser. No request carries them, also not for a logo: the logos are part of the app. The web app loads all stories of the last 14 days in one answer and picks out the reader's own.
 31. The topic filter is only on the News page, so it can't hide something urgent. The sentence at the top of Today says no more than we know: a story is linked to the reader's tool (rule 7) and, for `exploited` and `high`, also names such a security hole. It never says that the hole is in that tool.
-32. "Nothing affects your tools" is never said alone if a news source failed or was not read yet, an item is pending, the news is out of date, or the last update of the page failed. The page says which of these it is in the same place, for example "12 new items are still being checked".
-33. A story about the reader's tools and a support date that is due can be marked as **done**, and the mark can be taken back. What is done moves to a closed group "Done" at the end of the list on Today, with the number in it. It doesn't count for the sentence at the top and has no dot on the radar. A done story stays in the news list, marked as done. A done support date comes back when its state changes, such as from `ends_soon` to `ended`.
+32. "Nothing affects your tools" is never said alone if a news source failed or was not read yet, an item is pending, the news is out of date, the status of one of the reader's providers is unknown, or the last update of the page failed. The page says which of these it is in the same place, for example "12 new items are still being checked".
+33. A story about the reader's tools, a support date that is due, an open problem and a new patch can be marked as **done**, and the mark can be taken back. What is done moves to a closed group "Done" at the end of the list on Today, with the number in it. It doesn't count for the sentence at the top and has no dot on the radar. A done story stays in the news list, marked as done. A done support date comes back when its state changes, such as from `ends_soon` to `ended`. The mark of a patch is dropped when a newer patch is out, the mark of a problem when the status page no longer lists it.
 34. A done story comes back by itself if its level is more urgent than when it was marked, or if it names a CVE that it didn't name then. A new article alone doesn't bring it back. A mark is deleted once the story is missing from a successful answer of `/api/stories`.
 35. If all stories that affect the reader are done, the page says that, not "Nothing affects your tools". Rule 32 holds here too.
 
@@ -105,8 +106,8 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 36. Today also shows the stories that are **new since the last visit**: none of their items was seen before it. A visit ends after a pause of 30 minutes. On the first visit it is the last 24 hours.
 37. An open page asks for news every minute while it is visible, and when the reader comes back to it and the last try is at least a minute old. If the reader has scrolled down, new stories wait: the list stays where it is, and a line at the top says how many are new, and how many of them are about their tools.
 38. **Refresh** sends `POST /api/refresh`, which only tells `fetcher` to run. It needs the header `X-Stack-Radar: refresh`, which another website can't send, so only the portal's own page can call it. Rule 26 still holds. The page says how many stories are new, or why there are none.
-39. The radar has four sectors: security holes, end of support, new versions and outages. The last two read "not checked yet", as their data does not exist. The three rings are the groups of rule 22. Each dot stands for one thing to do, has the shape of its level and opens it. The list holds everything the radar shows.
-40. Keys: `j` and `k` go to the next and the previous row, `o` opens the original article, `e` marks as done, `r` refreshes, `Esc` closes the story panel. They do nothing while the reader types or holds Ctrl, Alt or the Windows key.
+39. The radar has four sectors: security holes, end of support, new versions and outages. A sector whose data is missing says "not checked", so that an empty one never looks calm. The three rings are the groups of rule 22. Each dot stands for one thing to do, has the shape of its level and opens it. The list holds everything the radar shows.
+40. Keys: `j` and `k` go to the next and the previous row, `o` opens the original article, the status page of a problem or the release notes of a patch, `e` marks as done, `r` refreshes, `Esc` closes the story panel. They do nothing while the reader types or holds Ctrl, Alt or the Windows key.
 41. The page follows the light or dark theme of the system until the reader chooses one, and also when the system changes while it is open.
 
 ### My stack
@@ -127,6 +128,14 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 52. News and Today say how many stories are hidden, and why. A row without one of the reader's tools says what kind of news it is. If a mute hides a story about the reader's tools that would be a thing to do, the sentence at the top of Today says so.
 53. `matcher` asks NVD first for holes never asked about, and among them for those of items that name few holes, so that one notice with thousands of them doesn't hold up the rest.
 54. The panel of a story shows the first 10 security holes, and a button for all of them.
+
+### Releases, status pages and switch-offs
+
+55. The releases of Kubernetes, Terraform, Argo CD, Helm, Grafana and Claude Code are read from the public REST API of GitHub, about every 2 hours (at least 115 minutes apart; GitHub allows 60 requests an hour without a login). Drafts and pre-releases are left out. The headline is built from the tool and the tag, such as "Helm v4.0.0 released"; the text of a release is only searched for CVE numbers and security fixes and is not stored. A release that names one is `security` and says "with security fixes". The link must lead to that release on github.com.
+56. The status pages of AWS, Azure, Google Cloud, GitHub, Cloudflare, Claude, OpenAI, HashiCorp and GitLab are read about every hour. An incident is **open**, **planned** or **resolved**; a word we don't know means open. Of an incident the portal keeps its title (at most 300 characters), a short text (at most 200), its link, its state and its times. Resolved ones are kept 14 days, planned work from 14 days back to 14 days ahead, at most 100 per page. A read page replaces what was stored of it. An incident is never a story and never raises the urgency of one.
+57. A provider is "Open problem" if it has an open incident with news in the last 7 days, "Older problem still open" if all its open ones are older, "No open problem" only if its page was read successfully in the last 3 hours, and else "Unknown". The Status page shows the reader's providers first, with open incidents, planned work of the next 14 days and what was fixed in the last 3 days; of the others it shows the open ones. More than 3 planned and fixed entries of one provider are folded. An open incident with recent news at a provider of one of the reader's tools is a thing to do. On a phone the Status page opens from Today.
+58. The Versions page shows for each chosen version its support (rules 24 and 25), its newest patch with date and release notes, and the newest version of the tool. A newest patch that came out in the last 14 days is a thing to do, if the version is still supported and the patch is not the first release. The portal does not know which patch the reader runs, and says so.
+59. "Switched off soon" on the Versions page lists headlines of Azure Updates and the Databricks release notes that say something is retired, deprecated or no longer supported, with the date they name. A date more than 30 days past is left out, a notice without a date is listed for 90 days. It shows the reader's tools first, and all on request.
 
 ## Acceptance criteria
 
@@ -238,6 +247,14 @@ Version 2.0 step 2 replaced the screens of version 1. The design is `docs/design
 - **4a-4** At least 90 of 100 fresh headlines get the right tools (test as in 4-3).
 - **4a-5** Keyboard, names for a screen reader, contrast and 390 px hold as in 2-7, in light and dark, with the Community page.
 - **4a-6** A database of version 1 or step 3 gets the new tables at the start, without losing data.
+
+### Step 5 of 2.0: Versions and Status
+
+- **5a-1** Rules 55 to 59 hold.
+- **5a-2** Attack test with hostile status pages, release answers, notices and version data: script, event attributes, `javascript:` and `data:` links, XML entities, control and invisible characters, huge, missing and wrongly typed values and deeply nested JSON run nothing, link nowhere and change no story.
+- **5a-3** A status page that fails keeps its stored incidents and never reads "No open problem".
+- **5a-4** Keyboard, names for a screen reader, contrast and 390 px hold as in 2-7, in light and dark, with the Versions and Status pages.
+- **5a-5** A database of step 4 gets the new tables at the start, without losing data.
 
 ## Questions for the owner
 

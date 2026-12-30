@@ -230,8 +230,29 @@ input[type=search], input[type=text], select { max-width: 100%; min-height: 2.75
 .side .note { margin-inline: 0; margin-top: .5rem; }
 .offer { margin-bottom: 1.25rem; padding: .9rem 1rem; border-radius: 9px; border: 1px solid var(--control); background: var(--raised); max-width: 70ch; }
 .offer p { color: var(--soft); margin-top: .25rem; }
-.support { max-width: 56rem; }
-.support li { display: grid; grid-template-columns: minmax(0, 14rem) minmax(0, 14rem) minmax(0, 1fr); gap: .25rem 1rem; align-items: baseline; padding: .6rem .5rem; border-bottom: 1px solid var(--line); }
+.versions, .providers { max-width: 56rem; }
+.versions > li, .provider { padding: .75rem .5rem; border-bottom: 1px solid var(--line); }
+.v-head, .p-head { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; }
+.v-head h3, .p-head h3 { font-size: 1.0625rem; margin-inline-end: .25rem; }
+.versions dl { grid-template-columns: 9rem minmax(0, 1fr); border: 0; padding-block: 0; }
+.v-change { font-size: .875rem; color: var(--soft); }
+.switched .note, .switched .empty { margin-inline: .5rem; }
+.switched .note { margin-top: 0; }
+.notices { max-width: 56rem; margin-top: .5rem; }
+.notices li { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr); gap: .25rem 1rem; padding: .5rem; border-bottom: 1px solid var(--line); }
+.notices .when { display: grid; align-content: start; font-weight: 650; font-variant-numeric: tabular-nums; }
+.notices .when .soft { font-weight: 450; font-size: .875rem; }
+.notices .src { display: block; font-size: .875rem; }
+.part > h2 { margin-top: 1.5rem; padding-inline: .5rem; font-size: 1.25rem; letter-spacing: -.01em; }
+.switched .bar h2 { margin: 0; padding: 0; }
+.state { display: inline-flex; gap: .4rem; align-items: center; }
+.p-head .soft { font-size: .875rem; }
+.provider ul { margin-top: .5rem; display: grid; gap: .5rem; }
+.incident { display: grid; gap: .1rem; padding-inline-start: .75rem; border-inline-start: 3px solid var(--line); }
+.incident.is-open { border-inline-start-color: var(--orange); }
+.incident span { font-size: .9375rem; }
+.status-line { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .6rem; margin: -.5rem 0 1.25rem; }
+.status-line a { font-weight: 600; }
 .label { font-weight: 650; }
 .label.l1 { color: var(--red); }
 .label.l2 { color: var(--orange); }
@@ -273,7 +294,10 @@ input[type=search], input[type=text], select { max-width: 100%; min-height: 2.75
   .post .src { display: block; grid-column: 2; font-size: .875rem; color: var(--soft); white-space: normal; }
   .toasts { inset-block-end: 4.5rem; }
   .btns kbd { display: none; }
-  .support li { grid-template-columns: minmax(0, 1fr); }
+  nav .wide { display: none; }
+  .versions dl { grid-template-columns: 7rem minmax(0, 1fr); }
+  .notices li { grid-template-columns: minmax(0, 1fr); }
+  .notices .when { display: flex; gap: .5rem; }
 }
 @media (max-width: 480px) {
   .open:not(.news .open) { grid-template-columns: 1.5rem minmax(0, 1fr); }

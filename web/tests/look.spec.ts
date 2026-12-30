@@ -1,7 +1,7 @@
 // 2-7 on the real pages (3b-14), and the speed with 10,000 stories (3b-4).
 import type { Page } from '@playwright/test'
-import { ago, choose, cve, expect, item, source, status, story, test } from './fixtures'
-import type { Story } from '../src/api'
+import { TOOLS, ago, choose, cve, expect, item, source, status, story, test } from './fixtures'
+import type { Incident, Notice, Provider, Story } from '../src/api'
 
 const LONG = 'An-unbroken-word-that-goes-on-and-on-'.repeat(6)
 
@@ -10,6 +10,26 @@ const POSTS = [1, 2].map(n => ({
   id: `hackernews:${n}`, headline: `Post ${n} ${LONG}`, url: `https://${'long-host-name-'.repeat(5)}.example/${n}`,
   story_id: null, posted_at: ago(2), points: 100 * n, popular: true, tools: ['kubernetes'],
   discussions: [{ source_id: 'hackernews', source_name: LONG, url: `https://news.ycombinator.com/item?id=${n}`, points: 100, comments: 3 }],
+}))
+
+const incident = (n: number, state: Incident['state'], stale = false): Incident => ({
+  id: `i${n}`, title: `Problem ${n} ${LONG}`, url: `https://status.example/${n}`, note: LONG,
+  state, started_at: ago(30), updated_at: ago(2), stale,
+})
+const provider = (id: string, state: Provider['state'], incidents: Incident[], tools = ['kubernetes']): Provider => ({
+  id, name: `${id} ${LONG}`, page: `https://status.example/${id}`, tools, state,
+  checked_at: state === 'unknown' ? null : ago(0.2), current: state !== 'unknown', incidents,
+})
+const PROVIDERS = [
+  provider('one', 'incident', [incident(1, 'open'), incident(2, 'planned'), incident(3, 'resolved')]),
+  provider('two', 'incident', [incident(4, 'open', true)]),
+  provider('three', 'unknown', []),
+  provider('four', 'ok', [], ['nginx']),
+]
+const NOTICES: Notice[] = [3, null].map(days => ({
+  source_id: 'azure-updates', source_name: LONG, headline: `Switched off ${days} ${LONG}`,
+  url: `https://news.example/${days}`, ends_on: days === null ? null : '2027-03-01', days_left: days,
+  published_at: ago(5), tools: ['kubernetes'],
 }))
 
 function busy(): Story[] {
@@ -49,7 +69,7 @@ async function each(page: Page, stories: Story[], check: (name: string) => Promi
   await page.goto('/#/news')
   for (const summary of await page.locator('main summary').all()) await summary.click()
   await check('news')
-  for (const address of ['community', 'tools', 'support', `story/${stories[1].id}`, 'due/nodejs%3A20', 'story/gone']) {
+  for (const address of ['community', 'tools', 'status', 'support', `story/${stories[1].id}`, 'due/nodejs%3A20', 'story/gone']) {
     await page.goto(`/#/${address}`)
     await expect(page.locator('h1')).toBeVisible()
     await check(address)
@@ -90,7 +110,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme })
     await choose(context, { kubernetes: '1.32' })
     const stories = busy()
-    Object.assign(api.answers, { stories, status: STATUS, posts: POSTS })
+    Object.assign(api.answers, { stories, status: STATUS, posts: POSTS, providers: PROVIDERS, notices: NOTICES })
     const check = async (name: string) => {
       const found = await lowContrast(page)
       expect(found.seen, name).toBeGreaterThan(5)
@@ -110,7 +130,7 @@ for (const width of [375, 390, 1280]) {
     await page.setViewportSize({ width, height: 800 })
     await choose(context, { kubernetes: '1.32', nodejs: '20', 'github-actions': '', redis: '' })
     const stories = busy()
-    Object.assign(api.answers, { stories, status: STATUS, posts: POSTS })
+    Object.assign(api.answers, { stories, status: STATUS, posts: POSTS, providers: PROVIDERS, notices: NOTICES })
     await each(page, stories, async name => {
       const found = await page.evaluate(() => {
         const wide = document.documentElement.clientWidth
@@ -131,6 +151,10 @@ for (const width of [375, 390, 1280]) {
     await choose(context, { kubernetes: '1.32', nodejs: '20', postgresql: '13', 'github-actions': '', redis: '' })
     api.answers.stories = (['exploited', 'high', 'unknown', 'lower'] as const).flatMap(level =>
       [1, 2, 8].map(n => story(`${level} ${n}`, level, [n === 1 ? 'github-actions' : n === 2 ? 'redis' : 'kubernetes'])))
+    // All four sectors at once: open problems and new patches too.
+    const day = new Date(Date.now() - 864e5).toISOString().slice(0, 10)
+    api.answers.providers = PROVIDERS
+    api.answers.tools = TOOLS.map(t => ({ ...t, versions: t.versions.map(v => ({ ...v, latest: `${v.version}.9`, latest_date: day })) }))
     await page.goto('/')
     await expect(page.locator('.dot').first()).toBeVisible()
     const found = await page.evaluate(() => {
@@ -151,8 +175,7 @@ for (const width of [375, 390, 1280]) {
 test('2-7: everything can be reached and used with the keyboard, with a visible focus', async ({ page, context, api }) => {
   await choose(context, { kubernetes: '1.32' })
   const stories = busy()
-  api.answers.stories = stories
-  api.answers.posts = POSTS
+  Object.assign(api.answers, { stories, posts: POSTS, providers: PROVIDERS, notices: NOTICES })
 
   /** Tabs through the page; returns how many elements got the focus. */
   const tabThrough = async (name: string) => {
@@ -188,7 +211,7 @@ test('2-7: everything can be reached and used with the keyboard, with a visible 
   await page.goto('/')
   await expect(page.locator('#list .open').first()).toBeVisible()
   await tabThrough('today')
-  for (const address of ['news', 'tools', 'support', `story/${stories[1].id}`]) {
+  for (const address of ['news', 'tools', 'status', 'support', `story/${stories[1].id}`]) {
     await page.goto(`/#/${address}`)
     await expect(page.locator('h1')).toBeVisible()
     await tabThrough(address)

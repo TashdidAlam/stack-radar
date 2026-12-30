@@ -1,4 +1,4 @@
-"""One run of the fetcher: every feed that is due, then the support dates."""
+"""One run of the fetcher: every feed and status page that is due, then the support dates."""
 
 import logging
 from concurrent.futures import ThreadPoolExecutor
@@ -8,8 +8,9 @@ import psycopg
 
 from common import config, db
 from common.download import Failure, download
+from common.providers import PROVIDERS
 from common.tools import Tool
-from fetcher import community, feeds, support
+from fetcher import community, feeds, notices, releases, status, support
 
 MIN_GAP = timedelta(minutes=30)
 MAX_AGE = timedelta(days=14)
@@ -45,7 +46,7 @@ def store(conn: psycopg.Connection, source: str, topic: str, entries: list) -> i
         {
             "source": source,
             "key": e.key,
-            "topic": topic,
+            "topic": e.topic or topic,
             "headline": e.headline,
             "snippet": e.snippet,
             "url": e.url,
@@ -80,6 +81,31 @@ def store_posts(conn: psycopg.Connection, source: str, posts: list) -> None:
         cursor.executemany(POST, rows)
 
 
+def store_incidents(conn: psycopg.Connection, source: str, incidents: list) -> None:
+    """A status page is a whole picture: what it no longer says is gone."""
+    conn.execute("DELETE FROM incidents WHERE source_id = %s", [source])
+    with conn.cursor() as cursor:
+        cursor.executemany(
+            """INSERT INTO incidents (source_id, incident_id, title, url, note, state,
+                                      started_at, updated_at)
+               VALUES (%(source)s, %(id)s, %(title)s, %(url)s, %(note)s, %(state)s,
+                       %(started_at)s, %(updated_at)s)""",
+            [{"source": source, **vars(i)} for i in incidents],
+        )
+
+
+def store_notices(conn: psycopg.Connection, source: str, found: list) -> None:
+    conn.execute("DELETE FROM notices WHERE source_id = %s", [source])
+    with conn.cursor() as cursor:
+        cursor.executemany(
+            """INSERT INTO notices (source_id, feed_key, headline, url, ends_on, published_at,
+                                    tools)
+               VALUES (%(source)s, %(key)s, %(headline)s, %(url)s, %(ends_on)s,
+                       %(published_at)s, %(tools)s)""",
+            [{"source": source, **vars(n)} for n in found],
+        )
+
+
 def read_feed(feed: dict, tools: list[Tool]) -> None:
     with db.connect() as conn:
         # Taking the turn and checking the 30 minutes is one statement (rule 26).
@@ -91,12 +117,12 @@ def read_feed(feed: dict, tools: list[Tool]) -> None:
         if claim is None:
             log.info("%s: not due yet", feed["id"])
             return
-        headers = {}
+        headers = dict(feed.get("headers", {}))
         if claim["etag"]:
             headers["If-None-Match"] = claim["etag"]
         if claim["last_modified"]:
             headers["If-Modified-Since"] = claim["last_modified"]
-        kind = feed.get("kind")  # only community sites have one
+        kind = feed.get("kind")  # community sites, status pages and releases have one
         url = feed["url"]
         if "{since}" in url:
             since = datetime.now(UTC) - timedelta(days=1)
@@ -107,14 +133,25 @@ def read_feed(feed: dict, tools: list[Tool]) -> None:
                 db.record(conn, feed["id"], None)
                 log.info("%s: not changed", feed["id"])
                 return
-            if kind:
+            if kind in status.READERS:
+                page = PROVIDERS.get(feed["id"], {}).get("page", url)
+                incidents = status.parse(answer.body, kind, page)
+                with conn.transaction():
+                    store_incidents(conn, feed["id"], incidents)
+                    _remember(conn, feed["id"], answer)
+                log.info("%s: %d incidents", feed["id"], len(incidents))
+                return
+            if kind in ("hackernews", "lobsters"):
                 posts = community.parse(answer.body, kind)
                 with conn.transaction():
                     store_posts(conn, feed["id"], posts)
                     _remember(conn, feed["id"], answer)
                 log.info("%s: %d posts", feed["id"], len(posts))
                 return
-            entries = feeds.parse(answer.body, feed.get("prefix", ""))
+            if kind == "github":
+                entries = releases.parse(answer.body, feed["product"], feed["repository"])
+            else:
+                entries = feeds.parse(answer.body, feed.get("prefix", ""))
             if feed["topic"] != "security":
                 seen = conn.execute(
                     "SELECT feed_key, first_seen_at FROM items WHERE source_id = %s", [feed["id"]]
@@ -124,6 +161,10 @@ def read_feed(feed: dict, tools: list[Tool]) -> None:
             # "ok" and the new items become visible together (rule 29).
             with conn.transaction():
                 changed = store(conn, feed["id"], feed["topic"], entries)
+                if tool := feed.get("notices"):
+                    # Notices of the whole feed, not only of the last 14 days.
+                    found = notices.find_notices(entries, tools, tool)
+                    store_notices(conn, feed["id"], found)
                 conn.execute(
                     """DELETE FROM items WHERE source_id = %s AND item_time < now() - %s
                            AND NOT feed_key = ANY(%s)""",
@@ -151,8 +192,12 @@ def _remember(conn: psycopg.Connection, source: str, answer) -> None:
 
 
 def clean_up(conn: psycopg.Connection) -> None:
-    """Old posts, and old items of feeds that are no longer read."""
+    """Old posts, and what belongs to feeds that are no longer read."""
     conn.execute("DELETE FROM discussions WHERE posted_at < now() - %s", [KEEP])
+    for table in ("incidents", "notices"):
+        conn.execute(
+            f"DELETE FROM {table} WHERE source_id NOT IN (SELECT id FROM sources WHERE active)"
+        )
     conn.execute(
         """DELETE FROM items WHERE item_time < now() - %s
                AND source_id NOT IN (SELECT id FROM sources WHERE active)""",
@@ -166,7 +211,8 @@ def run_once(tools: list[Tool]) -> None:
         db.prepare(conn, sources)
         clean_up(conn)
     with ThreadPoolExecutor(PARALLEL) as pool:
-        every = [*sources["news"], *({"topic": None, **c} for c in sources.get("community", []))]
+        others = [*sources.get("community", []), *sources.get("status", [])]
+        every = [*sources["news"], *({"topic": None, **c} for c in others)]
         jobs = [pool.submit(read_feed, feed, tools) for feed in every]
         jobs.append(pool.submit(support.update, tools, sources["endoflife"]))
     for job in jobs:

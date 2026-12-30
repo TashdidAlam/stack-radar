@@ -1,17 +1,21 @@
-// What there is to do: the stories about the reader's tools and the support dates that are due.
-import type { Story, Tool } from './api'
+// What there is to do: stories about the reader's tools, open problems at their providers,
+// support dates that are due and new patches of their versions.
+import type { Incident, Provider, Story, Tool } from './api'
 import { isDone, type Saved } from './saved'
-import { LABELS, isDue, level, list, shortDay, supportDate, supportLabel, supportRows, type SupportRow } from './words'
+import {
+  LABELS, current, date, isDue, level, list, mineProviders, newPatches, shortDay, supportDate, supportLabel,
+  supportRows, when, type Patch, type SupportRow,
+} from './words'
 
 export const RINGS = ['Now', 'This week', 'Later']
-/** The shape of a level. "plan" is what can wait: a lower risk, or a date that is some way off. */
+/** The shape of a level. "plan" is what can wait: a lower risk, a date that is some way off, a patch. */
 export type Shape = 'exploited' | 'high' | 'unknown' | 'plan'
 
 export interface Todo {
-  /** The story ID, or "tool:version" for a support date. */
+  /** The story ID, "tool:version" for a support date, or "out:..." and "new:..." for the others. */
   key: string
-  /** The sector of the radar: 0 security holes, 2 end of support. */
-  kind: 0 | 2
+  /** The sector of the radar: 0 security holes, 1 new versions, 2 end of support, 3 outages. */
+  kind: 0 | 1 | 2 | 3
   ring: 0 | 1 | 2
   shape: Shape
   tool: string
@@ -20,8 +24,14 @@ export interface Todo {
   /** The short word at the end of the row. */
   aside: string
   done: boolean
+  /** What a done mark holds. A support date comes back when this changes. */
+  stamp: string
+  /** Where `o` leads, for what is not a story. */
+  url?: string
   story?: Story
   support?: SupportRow
+  patch?: Patch
+  outage?: { provider: Provider; incident: Incident }
 }
 
 export const toolNames = (story: Story, tools: Map<string, Tool>, only?: Map<string, string>) =>
@@ -44,6 +54,7 @@ export function storyTodo(story: Story, tools: Map<string, Tool>, chosen: Map<st
     why: `You use ${list(names)}${LABELS[n] ? ` · ${LABELS[n]}` : ''}`,
     aside: names[0] ?? '',
     done: isDone(story, saved.done[story.id]),
+    stamp: story.urgency,
     story,
   }
 }
@@ -63,15 +74,64 @@ function supportTodo(row: SupportRow, saved: Saved): Todo {
     why: `${supportLabel(row)}, ${supportDate(row)}`,
     aside: row.support_ends_on ? shortDay(row.support_ends_on) : row.name,
     done: saved.due[key] === row.support,
+    stamp: row.support,
+    url: 'https://endoflife.date/',
     support: row,
   }
 }
 
-/** All of them, done ones too: by when, then by level. Stories arrive newest first and stay so. */
-export function todos(stories: Story[], tools: Map<string, Tool>, chosen: Map<string, string>, saved: Saved): Todo[] {
+function patchTodo(patch: Patch, saved: Saved): Todo {
+  const { tool, version } = patch
+  const key = `new:${tool.id}:${version.version}:${version.latest}`
+  return {
+    key,
+    kind: 1,
+    ring: 2,
+    shape: 'plan',
+    tool: tool.name,
+    title: `Update ${tool.name} ${version.version} to ${version.latest}`,
+    why: `A new patch came out on ${date(version.latest_date!)}`,
+    aside: shortDay(version.latest_date!),
+    done: saved.due[key] === 'patch',
+    stamp: 'patch',
+    url: version.latest_url ?? 'https://endoflife.date/',
+    patch,
+  }
+}
+
+function outageTodo(
+  provider: Provider, incident: Incident, tools: Map<string, Tool>, chosen: Map<string, string>, saved: Saved,
+): Todo {
+  const key = `out:${provider.id}:${incident.id}`
+  const own = provider.tools.flatMap(id => (chosen.has(id) ? (tools.get(id)?.name ?? []) : []))
+  return {
+    key,
+    kind: 3,
+    ring: 0,
+    shape: 'high',
+    tool: provider.name,
+    title: `${provider.name}: ${incident.title}`,
+    why: `Open problem, you use ${list(own)}`,
+    aside: provider.name,
+    done: saved.due[key] === 'open',
+    stamp: 'open',
+    url: incident.url,
+    outage: { provider, incident },
+  }
+}
+
+export const outageSince = (incident: Incident) =>
+  incident.started_at ? `Since ${when(incident.started_at)}` : `Last news ${when(incident.updated_at)}`
+
+/** All of them, done ones too: by when, then holes, outages, support dates and patches. */
+export function todos(
+  stories: Story[], tools: Map<string, Tool>, chosen: Map<string, string>, saved: Saved, providers: Provider[] | null,
+): Todo[] {
   const mine = stories.filter(s => s.tools.some(t => chosen.has(t)) && level(s) < 4).sort((a, b) => level(a) - level(b))
   return [
     ...mine.map(s => storyTodo(s, tools, chosen, saved)),
+    ...mineProviders(providers ?? [], chosen).flatMap(p => current(p).map(i => outageTodo(p, i, tools, chosen, saved))),
     ...supportRows(chosen, tools).filter(isDue).map(r => supportTodo(r, saved)),
+    ...newPatches(chosen, tools).map(p => patchTodo(p, saved)),
   ].sort((a, b) => a.ring - b.ring)
 }

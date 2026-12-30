@@ -6,7 +6,9 @@ news:
   - {id: almanac, name: Cloud Almanac, topic: cloud, url: "http://feeds:8000/feed/almanac"}
   - {id: models, name: Model Notes, topic: ai, url: "http://feeds:8000/feed/models"}
   - {id: gone, name: Gone Gazette, topic: cloud, url: "http://feeds:8000/feed/gone"}
+status:
+  - {id: github-status, name: GitHub, kind: statuspage, url: "http://feeds:8000/status"}
 cisa: "http://feeds:8000/cisa"
 epss: "http://feeds:8000/epss?cve={cve}"
 nvd: "http://feeds:8000/nvd?cveId={cve}"
-endoflife: "http://feeds:8000/eol/{product}.json"
+endoflife: "http://feeds:8000/eol"

@@ -11,7 +11,10 @@ from common.config import FACT_NAMES
 
 SCHEMA = Path(__file__).with_name("schema.sql")
 # Tables that came later, with the table that shows they are there.
-UPGRADES = [("discussions", Path(__file__).with_name("discussions.sql"))]
+UPGRADES = [
+    ("discussions", Path(__file__).with_name("discussions.sql")),
+    ("incidents", Path(__file__).with_name("step5.sql")),
+]
 MIGRATE_LOCK = 4201
 
 
@@ -48,6 +51,7 @@ def _reader(conn: psycopg.Connection, password: str) -> None:
 def _sources(conn: psycopg.Connection, sources: dict) -> None:
     rows = [(f["id"], f["name"], "news", f["topic"]) for f in sources["news"]]
     rows += [(f["id"], f["name"], "community", None) for f in sources.get("community", [])]
+    rows += [(f["id"], f["name"], "status", None) for f in sources.get("status", [])]
     rows += [(key, name, "facts", None) for key, name in FACT_NAMES.items()]
     for row in rows:
         conn.execute(

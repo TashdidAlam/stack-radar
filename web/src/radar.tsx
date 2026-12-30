@@ -5,13 +5,8 @@ import { ShapePath } from './parts'
 import { RINGS, type Todo } from './todo'
 import { count } from './words'
 
-/** Clockwise from the top left. Version 1 has no data for two of them, and says so. */
-const SECTORS = [
-  { name: 'Security holes', read: true },
-  { name: 'New versions', read: false },
-  { name: 'End of support', read: true },
-  { name: 'Outages', read: false },
-]
+/** Clockwise from the top left: the order of `Todo.kind`. */
+const SECTORS = ['Security holes', 'New versions', 'End of support', 'Outages']
 const EDGE = [0.38, 0.7, 1]
 const MIDDLE = [0.23, 0.55, 0.86]
 const CUT = [-Math.PI, -Math.PI / 2, 0, Math.PI / 2, Math.PI]
@@ -82,7 +77,15 @@ function draw(w: number, todos: Todo[]) {
   return { c, r, at, dots, more, tags }
 }
 
-export function Radar({ todos, selected, onOpen }: { todos: Todo[]; selected: string | null; onOpen: (key: string) => void }) {
+interface Props {
+  todos: Todo[]
+  selected: string | null
+  onOpen: (key: string) => void
+  /** The sectors whose data is missing. They say so: an empty one must not look calm. */
+  unread: number[]
+}
+
+export function Radar({ todos, selected, onOpen, unread }: Props) {
   const box = useRef<HTMLDivElement>(null)
   const [w, setWidth] = useState(0)
   // It moves once, when the page opens.
@@ -97,8 +100,9 @@ export function Radar({ todos, selected, onOpen }: { todos: Todo[]; selected: st
     return () => clearTimeout(stop)
   }, [])
 
-  const holes = todos.filter(t => t.kind === 0).length
-  const label = `Radar: ${count(holes, 'security story', 'security stories')} and ${count(todos.length - holes, 'support date')} to do. New versions and outages are not checked yet. The list says the same in words.`
+  const of = (kind: number) => todos.filter(t => t.kind === kind).length
+  const gaps = unread.length ? ` Not checked: ${unread.map(i => SECTORS[i].toLowerCase()).join(' and ')}.` : ''
+  const label = `Radar: ${count(of(0), 'security story', 'security stories')}, ${count(of(3), 'open problem')}, ${count(of(2), 'support date')} and ${count(of(1), 'new patch', 'new patches')} to do.${gaps} The list says the same in words.`
   const { c, r, at, dots, more, tags } = draw(w, todos)
   const words: [number, number, 'start' | 'end'][] = [[4, 14, 'start'], [w - 4, 14, 'end'], [w - 4, w - 20, 'end'], [4, w - 20, 'start']]
   return (
@@ -110,12 +114,13 @@ export function Radar({ todos, selected, onOpen }: { todos: Todo[]; selected: st
           <circle className="ring1" cx={c} cy={c} r={r * EDGE[0]} />
           {CUT.slice(0, 4).map(a => <path key={a} className="line" d={`M${c} ${c}L${at(a, 1).join(' ')}`} />)}
           <g transform={`translate(${c} ${c}) scale(${r})`}><path className="sweep" d="M0 0 1 0A1 1 0 0 0 .866-.5z" /></g>
-          {SECTORS.map((s, i) => {
+          {SECTORS.map((name, i) => {
             const [x, y, anchor] = words[i]
+            const off = unread.includes(i)
             return (
-              <g key={s.name} textAnchor={anchor}>
-                <text className={s.read ? 'sector' : 'sector off'} x={x} y={y}>{s.name}</text>
-                {!s.read && <text x={x} y={y + 16}>not checked yet</text>}
+              <g key={name} textAnchor={anchor}>
+                <text className={off ? 'sector off' : 'sector'} x={x} y={y}>{name}</text>
+                {off && <text x={x} y={y + 16}>not checked</text>}
               </g>
             )
           })}

@@ -1,10 +1,10 @@
-// News and Versions.
-import type { Story, Tool } from './api'
-import { Legend, NewsRow, Sources, go } from './parts'
+// News.
+import type { Story } from './api'
+import { Legend, NewsRow, Sources } from './parts'
 import { hiddenNote } from './noise'
 import { storyTodo } from './todo'
 import { Gaps, missing, why, type Freshness, type Lists } from './today'
-import { TOPICS, cap, count, dayName, list, supportClass, supportDate, supportLabel, supportRows, type Filter } from './words'
+import { TOPICS, cap, count, dayName, type Filter } from './words'
 
 export interface View {
   topic: Filter
@@ -79,53 +79,7 @@ export function News(props: Lists & Freshness & NewsProps) {
         {left > 0 && <button type="button" className="more" onClick={() => setView({ ...view, shown: view.shown + 50 })}>Show {Math.min(50, left)} more</button>}
       </div>
       <Legend />
-      {status && <Sources sources={status.sources.filter(s => s.kind !== 'community')} muted={saved.muted} onMute={onMute} />}
-    </>
-  )
-}
-
-interface Choice {
-  tools: Map<string, Tool>
-  chosen: Map<string, string>
-}
-
-export function Versions({ tools, chosen }: Choice) {
-  const title = (
-    <div className="head">
-      <h1 tabIndex={-1}>Versions</h1>
-      <p>
-        {chosen.size
-          ? 'Support dates of your versions. After the last day of support there are no more security fixes. The dates come from endoflife.date.'
-          : 'Choose your tools and their versions to see when support ends.'}
-      </p>
-      {!chosen.size && <p><a className="button" href={go('tools')}>Choose tools</a></p>}
-    </div>
-  )
-  if (!chosen.size) return title
-  const mine = [...chosen.keys()].map(id => tools.get(id)!)
-  const ask = mine.filter(t => t.has_versions && !chosen.get(t.id) && t.versions.length)
-  const without = mine.filter(t => !t.has_versions)
-  return (
-    <>
-      {title}
-      <ul className="support">
-        {supportRows(chosen, tools).map(r => (
-          <li key={r.id}>
-            <b>{r.name} {r.version}</b>
-            <span className={`label ${supportClass(r.support)}`}>{supportLabel(r)}</span>
-            <span>{cap(tools.get(r.id)!.versions.length ? supportDate(r) : 'the versions could not be read yet')}</span>
-          </li>
-        ))}
-        {ask.map(t => (
-          <li key={t.id}>
-            <b>{t.name}</b>
-            <span className="soft">No version chosen</span>
-            <a href={go(`tools/${t.id}`)}>Choose a version<span className="hidden"> of {t.name}</span></a>
-          </li>
-        ))}
-      </ul>
-      {without.length > 0 && <p className="note">Without versions: {list(without.map(t => t.name))}.</p>}
-      <p className="note"><a href={go('tools')}>Change tools and versions</a></p>
+      {status && <Sources sources={status.sources.filter(s => s.kind === 'news' || s.kind === 'facts')} muted={saved.muted} onMute={onMute} />}
     </>
   )
 }

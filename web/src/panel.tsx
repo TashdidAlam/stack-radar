@@ -1,9 +1,9 @@
-// One story or one support date, beside the list. On a phone it comes up from the bottom.
+// One story, support date, new patch or open problem, beside the list. On a phone it comes up from the bottom.
 import { useState } from 'react'
 import type { Cve, Story, Tool } from './api'
 import { Discussions, Icon, Out, go } from './parts'
 import { toolNames, type Shape, type Todo } from './todo'
-import { LABELS, TOPICS, count, date, itemTime, level, list, percent, storyTime } from './words'
+import { LABELS, TOPICS, count, date, itemTime, level, list, percent, storyTime, supportDate, supportLabel, when } from './words'
 
 const Unknown = () => <span className="q">unknown</span>
 
@@ -45,6 +45,8 @@ interface Props {
   tools: Map<string, Tool>
   chosen: Map<string, string>
   mine: boolean
+  /** The address is that of a support date, a patch or an open problem, not of a story. */
+  entry: boolean
   onDone: (todo: Todo) => void
   onClose: () => void
 }
@@ -52,35 +54,43 @@ interface Props {
 /** Some notices name hundreds of holes. */
 const FIRST = 10
 
-export function Panel({ todo, story, tools, chosen, mine, onDone, onClose }: Props) {
+export function Panel({ todo, story, tools, chosen, mine, entry, onDone, onClose }: Props) {
   const [every, setEvery] = useState<string | null>(null)
   const close = <button type="button" className="close" onClick={onClose}>Close</button>
   if (!story && !todo) {
     return (
       <>
         {close}
-        <h2 tabIndex={-1}>This story is no longer available</h2>
-        <p>Stories stay for 14 days. This one is older, or it was joined with another story.</p>
+        <h2 tabIndex={-1}>{entry ? 'This is no longer on your list' : 'This story is no longer available'}</h2>
+        <p>{entry
+          ? 'The problem may be fixed, a newer patch may be out, or the tool is no longer on your list.'
+          : 'Stories stay for 14 days. This one is older, or it was joined with another story.'}</p>
       </>
     )
   }
   const n = story ? level(story) : 0
   const shape: Shape | undefined = todo?.shape ?? (n < 4 ? (['exploited', 'high', 'unknown', 'plan'] as const)[n] : undefined)
-  const own = story ? toolNames(story, tools, chosen) : [todo!.tool]
+  const own = story ? toolNames(story, tools, chosen)
+    : todo!.outage ? todo!.outage.provider.tools.flatMap(id => (chosen.has(id) ? (tools.get(id)?.name ?? []) : []))
+    : [todo!.tool]
   const others = story ? toolNames(story, tools) : []
   const row = todo?.support
+  const patch = todo?.patch
+  const outage = todo?.outage
+  const kind = outage ? 'Open problem' : patch ? 'New patch' : todo?.why.split(',')[0]
   return (
     <>
       {close}
       <p className="lvl">
         {shape && <Icon shape={shape} />}
         <span>
-          {story ? LABELS[n] || 'News' : todo!.why.split(',')[0]}
+          {story ? LABELS[n] || 'News' : kind}
           {own.length ? `, you use ${list(own)}` : others.length ? `, about ${list(others)}, not one of your tools` : ', not about your tools'}
         </span>
       </p>
       <h2 tabIndex={-1}>{story ? story.items[0].headline : todo!.title}</h2>
       {story?.items[0].snippet && <p className="snippet">{story.items[0].snippet}</p>}
+      {outage?.incident.note && <p className="snippet">{outage.incident.note}</p>}
       {story && <p className="soft">Newest article: {storyTime(story)}. Topic: {list(story.topics.map(t => TOPICS[t]))}.</p>}
       {todo && mine && (
         <div className="btns">
@@ -101,6 +111,46 @@ export function Panel({ todo, story, tools, chosen, mine, onDone, onClose }: Pro
           <ul>
             <li><Out url="https://endoflife.date/">endoflife.date: versions and support dates</Out></li>
             <li><a href={go(`tools/${row.id}`)}>Change your version</a></li>
+          </ul>
+        </>
+      )}
+      {patch && (
+        <>
+          <dl>
+            <dt>Your version</dt>
+            <dd>{patch.tool.name} {patch.version.version}</dd>
+            <dt>Newest patch</dt>
+            <dd>{patch.version.latest}, {date(patch.version.latest_date!)}</dd>
+            <dt>Support</dt>
+            <dd>{supportLabel({ ...patch.version, id: patch.tool.id, name: patch.tool.name })}, {supportDate({ ...patch.version, id: patch.tool.id, name: patch.tool.name })}</dd>
+          </dl>
+          <p className="soft">We don't know which patch you run. Check yours before you update.</p>
+          <h3>Source</h3>
+          <ul>
+            {patch.version.latest_url && <li><Out url={patch.version.latest_url}>Release notes of {patch.version.latest}</Out></li>}
+            <li><Out url="https://endoflife.date/">endoflife.date: versions and support dates</Out></li>
+            <li><a href={go('support')}>All your versions</a></li>
+          </ul>
+        </>
+      )}
+      {outage && (
+        <>
+          <dl>
+            <dt>Provider</dt>
+            <dd>{outage.provider.name}</dd>
+            {outage.incident.started_at && (
+              <>
+                <dt>Start</dt>
+                <dd>{when(outage.incident.started_at)}</dd>
+              </>
+            )}
+            <dt>Last news</dt>
+            <dd>{when(outage.incident.updated_at)}</dd>
+          </dl>
+          <h3>Source</h3>
+          <ul>
+            <li><Out url={outage.incident.url}>{outage.provider.name} status page: this problem</Out></li>
+            <li><a href={go('status')}>Status of all providers</a></li>
           </ul>
         </>
       )}

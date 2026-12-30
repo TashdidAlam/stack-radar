@@ -49,6 +49,7 @@ class Entry:
     date: datetime | None
     cves: list[str]
     shown_cves: list[str]
+    topic: str | None = None  # None: the topic of the feed
 
 
 class _Text(HTMLParser):
