@@ -1,8 +1,6 @@
-// News, My stack and Versions.
-import { useState } from 'react'
+// News and Versions.
 import type { Story, Tool } from './api'
 import { Legend, NewsRow, Sources, go } from './parts'
-import { canSave, change, type Saved } from './saved'
 import { storyTodo } from './todo'
 import { Gaps, missing, why, type Freshness, type Lists } from './today'
 import { TOPICS, cap, count, dayName, list, supportClass, supportDate, supportLabel, supportRows, type Filter } from './words'
@@ -80,84 +78,6 @@ export function News(props: Lists & Freshness & { view: View; setView: (view: Vi
 interface Choice {
   tools: Map<string, Tool>
   chosen: Map<string, string>
-}
-
-export function MyStack({ tools, chosen, setSaved }: Choice & { setSaved: (saved: Saved) => void }) {
-  const [find, setFind] = useState('')
-  const all = [...tools.values()]
-  const wanted = find.trim().toLowerCase()
-  const matches = (t: Tool) => t.name.toLowerCase().includes(wanted)
-  /** A version, or null to remove the tool. */
-  const set = (id: string, version: string | null) =>
-    setSaved(
-      change(now => {
-        const next = { ...now.tools }
-        if (version === null) delete next[id]
-        else next[id] = version
-        return { ...now, tools: next }
-      }),
-    )
-  return (
-    <>
-      <div className="head">
-        <h1 tabIndex={-1}>My stack</h1>
-        <p>Choose what you use. The version is only used for support dates. News is shown for every version.</p>
-        {canSave() && <p>Your choice stays in this browser and is never sent.</p>}
-      </div>
-      {!canSave() && (
-        <div className="gaps"><p><b>Your browser doesn't let us save the choice.</b> It works until you close this tab.</p></div>
-      )}
-      <div className="picker">
-        <section aria-label="All tools">
-          <div className="find">
-            <label htmlFor="find">Find a tool</label>
-            <input type="search" id="find" name="find" autoComplete="off" value={find} onChange={e => setFind(e.target.value)} />
-          </div>
-          <ul className="tools">
-            {all.map(t => {
-              const version = chosen.get(t.id)
-              return (
-                <li key={t.id} hidden={!matches(t)}>
-                  <label className="pick">
-                    <input type="checkbox" checked={version !== undefined} onChange={e => set(t.id, e.target.checked ? '' : null)} />
-                    <span>{t.name}</span>
-                  </label>
-                  {version !== undefined && t.has_versions && (
-                    !t.versions.length ? (
-                      <p className="version">{version && `Version ${version}. `}The versions could not be read yet.</p>
-                    ) : (
-                      <div className="version">
-                        <label htmlFor={`v-${t.id}`}>Version of {t.name}</label>
-                        <select id={`v-${t.id}`} value={version} onChange={e => set(t.id, e.target.value)}>
-                          <option value="">Not chosen</option>
-                          {t.versions.map(v => <option key={v.version}>{v.version}</option>)}
-                          {/* A saved version that is no longer in the list stays visible. */}
-                          {version && !t.versions.some(v => v.version === version) && <option>{version}</option>}
-                        </select>
-                      </div>
-                    )
-                  )}
-                </li>
-              )
-            })}
-          </ul>
-          {!all.some(matches) && <p className="empty">No tool with this name. Stack Radar knows {all.length} tools.</p>}
-        </section>
-        <section className="side">
-          <h2>{chosen.size ? `${count(chosen.size, 'tool')} chosen` : 'No tools chosen yet'}</h2>
-          <ul>
-            {[...chosen].map(([id, version]) => (
-              <li key={id}>
-                {tools.get(id)!.name}{' '}
-                {!tools.get(id)!.has_versions ? null : version || <span className="soft">no version chosen</span>}
-              </li>
-            ))}
-          </ul>
-          <p><a className="button" href={go('')}>{chosen.size ? 'See what affects you' : 'Go to Today'}</a></p>
-        </section>
-      </div>
-    </>
-  )
 }
 
 export function Versions({ tools, chosen }: Choice) {

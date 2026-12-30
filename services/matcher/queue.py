@@ -34,6 +34,27 @@ def _match(conn: psycopg.Connection, item: dict, known: list[Tool]) -> bool:
     return True
 
 
+def rematch(conn: psycopg.Connection, known: list[Tool]) -> int:
+    """Find the tools of the stored items again, so that a changed tools.yaml counts for
+    old news too. Stories stay as they are. Pending items are left to the queue.
+    Returns how many items changed."""
+    changed = 0
+    with conn.transaction():
+        rows = conn.execute(
+            """SELECT id, source_id, headline, snippet, shown_cves, tools FROM items
+               WHERE pending_since IS NULL AND item_time >= now() - interval '14 days'
+               ORDER BY id FOR UPDATE"""
+        ).fetchall()
+        for row in rows:
+            found = find(
+                known, row["headline"], row["snippet"], bool(row["shown_cves"]), row["source_id"]
+            )
+            if found != row["tools"]:
+                conn.execute("UPDATE items SET tools = %s WHERE id = %s", [found, row["id"]])
+                changed += 1
+    return changed
+
+
 def process_one(conn: psycopg.Connection, known: list[Tool]) -> bool:
     """False if there was nothing to do yet. The row stays locked until the work is
     committed, so another copy skips it, and gets it if this one dies.

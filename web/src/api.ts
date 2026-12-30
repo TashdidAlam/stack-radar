@@ -44,6 +44,8 @@ export interface ToolVersion {
 export interface Tool {
   id: string
   name: string
+  group: string
+  logo: string | null
   has_versions: boolean
   versions: ToolVersion[]
   support_checked_at: string | null

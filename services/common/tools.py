@@ -8,7 +8,13 @@ import yaml
 
 DEFAULT_FILE = Path(__file__).resolve().parents[2] / "tools.yaml"
 ID_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,49}")
-KEYS = {"id", "name", "spellings", "not", "ambiguous", "eol"}
+KEYS = {"id", "name", "spellings", "not", "ambiguous", "eol", "group", "logo"}
+# The groups of My stack. web/src/stack.ts holds their headings, in this order.
+GROUPS = (
+    "cloud", "aws", "azure", "containers", "iac", "cicd", "monitoring", "network", "os",
+    "languages", "data", "apps", "ai",
+)  # fmt: skip
+LOGO_PATTERN = re.compile(r"(devicon:)?[a-z0-9]+")
 # A feed about one tool: its items affect the tool without naming it (rule 7).
 FEED_TOOLS = {"kubernetes-cve": "kubernetes"}
 
@@ -30,6 +36,8 @@ def _phrase(text: str) -> re.Pattern:
 class Tool:
     id: str
     name: str
+    group: str
+    logo: str | None
     eol: str | None
     ambiguous: bool
     name_pattern: re.Pattern
@@ -65,6 +73,11 @@ def load(path: str | Path | None = None) -> list[Tool]:
             raise ToolFileError(f"{label}: unknown keys {sorted(map(str, unknown))}")
         if eol is not None and not (isinstance(eol, str) and ID_PATTERN.fullmatch(eol)):
             raise ToolFileError(f"{label}: 'eol' is not a product name")
+        group, logo = entry.get("group"), entry.get("logo")
+        if group not in GROUPS:
+            raise ToolFileError(f"{label}: 'group' is missing or not known")
+        if logo is not None and not (isinstance(logo, str) and LOGO_PATTERN.fullmatch(logo)):
+            raise ToolFileError(f"{label}: 'logo' is not a logo name")
         if not isinstance(entry.get("ambiguous", False), bool):
             raise ToolFileError(f"{label}: 'ambiguous' must be true or false")
         seen.add(tool_id)
@@ -72,6 +85,8 @@ def load(path: str | Path | None = None) -> list[Tool]:
             Tool(
                 id=tool_id,
                 name=name,
+                group=group,
+                logo=logo,
                 eol=eol,
                 ambiguous=entry.get("ambiguous", False),
                 name_pattern=_phrase(name),

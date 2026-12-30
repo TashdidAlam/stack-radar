@@ -3,6 +3,7 @@
 import itertools
 import json
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -313,10 +314,14 @@ def test_of_all_real_headlines_only_the_smb_pair_is_similar():
         "Microsoft shares mitigations for unpatched Windows SMB flaw",
         "Apply mitigations now for this unpatched Windows SMB bug",
     }
-    headlines = {row["headline"] for row in rows} | smb
+    # Two items of one site are never grouped (rule 14). AWS announces many instance
+    # types with almost the same words.
+    sites = {row["headline"]: urlsplit(row["link"]).netloc for row in rows}
+    headlines = set(sites) | smb
     similar = [
         {a, b}
         for a, b in itertools.combinations(sorted(headlines), 2)
-        if grouping.similarity(grouping.words(a), grouping.words(b))
+        if (a not in sites or sites.get(a) != sites.get(b))
+        and grouping.similarity(grouping.words(a), grouping.words(b))
     ]
     assert similar == [smb]

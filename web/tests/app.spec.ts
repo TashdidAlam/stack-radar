@@ -146,14 +146,16 @@ test('choose and remove tools with a version, kept after reload, shown in a seco
 test('no request holds a tool, a version or a done mark', async ({ page, context, api }) => {
   // Made-up names and numbers that can't be part of a request by chance.
   api.answers.tools = [
-    { id: 'qzx-tool', name: 'Qzxware', has_versions: true, support_checked_at: ago(1), versions: [
+    { id: 'qzx-tool', name: 'Qzxware', group: 'apps', logo: null, has_versions: true, support_checked_at: ago(1), versions: [
       { version: '73.19', support: 'ended', support_ends_on: '2026-01-01', days_left: -300 },
     ] },
   ]
   const urgent = story('Hole in a thing', 'high', ['qzx-tool'])
   api.answers.stories = [urgent]
 
-  await page.goto('/#/tools')
+  // A link with the choice: the part after the # stays in the browser.
+  await page.goto('/#/use/qzx-tool')
+  await page.getByRole('button', { name: 'Not now' }).click()
   await page.getByRole('checkbox', { name: 'Qzxware' }).check()
   await page.getByLabel('Version of Qzxware').selectOption('73.19')
   await page.getByRole('link', { name: 'See what affects you' }).click()
@@ -687,4 +689,80 @@ test('a done mark shows in a second tab', async ({ page, context, api }) => {
 test('the health check of the API is not passed on', async ({ request }) => {
   test.skip(!process.env.BASE_URL, 'only the container has this')
   expect((await request.get('/health')).status()).toBe(404)
+})
+
+test('My stack: groups, ready-made sets, undo, remove and search', async ({ page }) => {
+  await page.goto('/#/tools')
+  await expect(page.getByRole('group', { name: 'Databases and data' }).getByRole('checkbox')).toHaveCount(3)
+  // A group without tools in the answer is not shown.
+  await expect(page.getByRole('group', { name: 'AI', exact: true })).toHaveCount(0)
+
+  // The set names tools that this answer doesn't have: they are left out.
+  const web = page.getByRole('button', { name: 'Web apps Add 5 tools' })
+  await web.click()
+  await expect(page.getByRole('heading', { name: '5 tools chosen' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Web apps All 5 chosen' })).toHaveAttribute('aria-disabled', 'true')
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(page.getByRole('heading', { name: 'No tools chosen yet' })).toBeVisible()
+
+  // What is already chosen keeps its version.
+  await page.getByRole('checkbox', { name: 'PostgreSQL' }).check()
+  await page.getByLabel('Version of PostgreSQL').selectOption('17')
+  await page.getByRole('button', { name: 'Web apps Add the other 4 of 5' }).click()
+  await expect(page.getByLabel('Version of PostgreSQL')).toHaveValue('17')
+
+  await page.getByRole('button', { name: 'Remove NGINX' }).click()
+  await expect(page.getByRole('checkbox', { name: 'NGINX' })).not.toBeChecked()
+  await expect(page.getByRole('heading', { name: '4 tools chosen' })).toBeFocused()
+  await page.getByRole('button', { name: 'Remove all' }).click()
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(page.getByRole('heading', { name: '4 tools chosen' })).toBeVisible()
+
+  await page.getByLabel('Find a tool').fill('git')
+  await expect(page.getByRole('group')).toHaveCount(1)
+  await expect(page.getByRole('group', { name: 'Code and pipelines' })).toBeVisible()
+})
+
+test('a link carries the tools, without versions, and asks before it changes anything', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await choose(context, { redis: '', postgresql: '17' })
+  await page.goto('/#/tools')
+  await page.getByRole('button', { name: 'Copy a link to this choice' }).click()
+  await expect(page.getByRole('status')).toContainText('Link copied')
+  const link = await page.evaluate(() => navigator.clipboard.readText())
+  expect(link).toBe(`${new URL(page.url()).origin}/#/use/postgresql,redis`)
+
+  const offer = page.getByRole('region', { name: /A link/ })
+  await page.goto('/#/use/nginx,gone-tool,kubernetes,nginx')
+  await expect(offer).toContainText('A link with 2 tools')
+  await expect(offer).toContainText('NGINX and Kubernetes')
+  await expect(page.getByRole('heading', { name: '2 tools chosen' })).toBeVisible()
+  await page.getByRole('button', { name: 'Keep mine' }).click()
+  await expect(page).toHaveURL(/#\/tools$/)
+  await expect(offer).toHaveCount(0)
+  await expect(page.getByRole('checkbox', { name: 'NGINX' })).not.toBeChecked()
+
+  await page.goto('/#/use/nginx')
+  await page.getByRole('button', { name: 'Add to my tools' }).click()
+  await expect(page.getByRole('heading', { name: '3 tools chosen' })).toBeVisible()
+
+  await page.goto('/#/use/postgresql,kubernetes')
+  await page.getByRole('button', { name: 'Replace my tools' }).click()
+  await expect(page.getByRole('heading', { name: '2 tools chosen' })).toBeVisible()
+  await expect(page.getByLabel('Version of PostgreSQL')).toHaveValue('17')
+  await expect(page.getByRole('checkbox', { name: 'Redis' })).not.toBeChecked()
+
+  await page.goto('/#/use/gone-tool')
+  await expect(page.getByRole('heading', { name: 'This link names no tool that Stack Radar knows' })).toBeVisible()
+})
+
+test('a link in a new browser, and a browser that does not copy', async ({ page, context }) => {
+  await context.addInitScript(() => {
+    navigator.clipboard.writeText = () => Promise.reject(new Error('no'))
+  })
+  await page.goto('/#/use/kubernetes')
+  await page.getByRole('button', { name: 'Use these tools' }).click()
+  await expect(page.getByRole('checkbox', { name: 'Kubernetes' })).toBeChecked()
+  await page.getByRole('button', { name: 'Copy a link to this choice' }).click()
+  await expect(page.getByLabel(/Copy it from here/)).toHaveValue(/#\/use\/kubernetes$/)
 })

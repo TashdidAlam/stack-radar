@@ -6,10 +6,12 @@ import { askRefresh, load, loadStatus, type Data, type Status } from './api'
 import { Panel } from './panel'
 import { go } from './parts'
 import { change, markOf, prune, read, readLook, visit, watch, writeLook, type Look } from './saved'
-import { MyStack, News, Versions, type View } from './screens'
+import { MyStack } from './mystack'
+import { News, Versions, type View } from './screens'
 import './style.css'
 import { storyTodo, todos, type Todo } from './todo'
 import { Today } from './today'
+import { linkedIds } from './stack'
 import { count, readAt } from './words'
 
 /** An open page looks for new stories this often (brief). */
@@ -22,7 +24,7 @@ type State = { phase: 'loading' } | { phase: 'error' } | ({ phase: 'ready' } & D
 const NAV = { '': 'Today', news: 'News', support: 'Versions', tools: 'My stack' }
 type Page = keyof typeof NAV
 
-// Addresses: #/  #/news  #/support  #/tools  #/tools/redis  #/story/<id>  #/due/<tool>:<version>
+// Addresses: #/  #/news  #/support  #/tools  #/tools/redis  #/use/<tool>,<tool>  #/story/<id>  #/due/<tool>:<version>
 const useHash = () =>
   useSyncExternalStore(
     update => {
@@ -60,7 +62,8 @@ function App() {
   const panelKey = path === 'story' || path === 'due' ? decodeURIComponent(id) : null
   // The panel lies over the page it was opened from.
   const under = useRef<Page>('')
-  if (!panelKey) under.current = path in NAV ? (path as Page) : ''
+  // #/use/... is My stack with the choice of a link.
+  if (!panelKey) under.current = path === 'use' ? 'tools' : path in NAV ? (path as Page) : ''
   const page = under.current
 
   const [state, setState] = useState<State>({ phase: 'loading' })
@@ -212,6 +215,13 @@ function App() {
     if (key) focusRow(key)
   }, [panelKey])
 
+  /** The link is answered: its choice leaves the address, and the focus goes to the heading. */
+  const closeLink = () => {
+    history.replaceState(history.state, '', go('tools'))
+    dispatchEvent(new HashChangeEvent('hashchange'))
+    document.querySelector<HTMLElement>('h1')?.focus()
+  }
+
   const mark = useCallback((todo: Todo) => {
     const done = !todo.done
     const rows = [...document.querySelectorAll<HTMLElement>('main [data-key]')]
@@ -351,7 +361,10 @@ function App() {
       status: state.status, stale, retry: () => void update(),
     }
     content =
-      page === 'tools' ? <MyStack tools={tools} chosen={chosen} setSaved={setSaved} />
+      page === 'tools' ? (
+        <MyStack tools={tools} chosen={chosen} setSaved={setSaved} announce={say}
+          linked={path === 'use' ? linkedIds(id) : null} closeLink={closeLink} />
+      )
       : page === 'support' ? <Versions tools={tools} chosen={chosen} />
       : page === 'news' ? <News {...lists} view={view} setView={setView} announce={say} />
       : <Today {...lists} since={seen.since} first={seen.first} />
@@ -386,7 +399,7 @@ function App() {
           </p>
         )}
         {content}
-        <footer>Stack Radar shows headlines and links. The articles belong to the sites that wrote them.</footer>
+        <footer>Stack Radar shows headlines and links. The articles belong to the sites that wrote them. <a href="/licenses.txt">Licences of logos and typeface</a></footer>
       </main>
       <aside className={`panel ${panelKey && data ? 'show' : ''}`} aria-label="Story">
         {panelKey && data && (

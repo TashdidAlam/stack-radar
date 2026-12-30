@@ -6,7 +6,7 @@ import time
 
 from common import config, db, tools
 from matcher import facts
-from matcher.queue import process_one
+from matcher.queue import process_one, rematch
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -39,8 +39,17 @@ def main() -> None:
         args=("facts", lambda conn: facts.update(conn, sources)),
         daemon=True,
     ).start()
+    rematched = False
+
+    def step(conn) -> bool:
+        nonlocal rematched
+        if not rematched:
+            log.info("tools of stored items found again, %d changed", rematch(conn, known))
+            rematched = True
+        return process_one(conn, known)
+
     log.info("waiting for items")
-    forever("queue", lambda conn: process_one(conn, known))
+    forever("queue", step)
 
 
 if __name__ == "__main__":

@@ -218,6 +218,8 @@ def list_tools():
             {
                 "id": tool.id,
                 "name": tool.name,
+                "group": tool.group,
+                "logo": tool.logo,
                 "has_versions": tool.eol is not None,
                 "versions": [urgency.support(v["version"], v["eol"], today) for v in versions],
                 "support_checked_at": stamp(release["checked_at"]) if release else None,

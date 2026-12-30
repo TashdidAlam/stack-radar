@@ -56,25 +56,27 @@ export function story(
 const version = (v: string, support: ToolVersion['support'], ends: string | null, days: number | null): ToolVersion =>
   ({ version: v, support, support_ends_on: ends, days_left: days })
 
-const tool = (id: string, name: string, versions?: ToolVersion[]): Tool => ({
+const tool = (id: string, name: string, group: string, logo: string | null, versions?: ToolVersion[]): Tool => ({
   id,
   name,
+  group,
+  logo,
   has_versions: versions !== undefined,
   versions: versions ?? [],
   support_checked_at: versions?.length ? ago(3) : null,
 })
 
 export const TOOLS: Tool[] = [
-  tool('github-actions', 'GitHub Actions'),
-  tool('kubernetes', 'Kubernetes', [
+  tool('github-actions', 'GitHub Actions', 'cicd', 'githubactions'),
+  tool('kubernetes', 'Kubernetes', 'containers', 'kubernetes', [
     version('1.35', 'supported', '2028-02-19', 420),
     version('1.32', 'ends_soon', '2027-01-18', 23),
   ]),
-  tool('mongodb', 'MongoDB', []),
-  tool('nginx', 'NGINX', [version('1.30', 'supported', null, null)]),
-  tool('nodejs', 'Node.js', [version('26', 'supported', '2029-04-24', 850), version('20', 'ended', '2026-04-30', -240)]),
-  tool('postgresql', 'PostgreSQL', [version('17', 'supported', '2029-11-10', 1050), version('13', 'ends_soon', '2026-12-26', 0)]),
-  tool('redis', 'Redis', [version('8', 'unknown', null, null)]),
+  tool('mongodb', 'MongoDB', 'data', 'mongodb', []),
+  tool('nginx', 'NGINX', 'network', 'nginx', [version('1.30', 'supported', null, null)]),
+  tool('nodejs', 'Node.js', 'languages', 'nodedotjs', [version('26', 'supported', '2029-04-24', 850), version('20', 'ended', '2026-04-30', -240)]),
+  tool('postgresql', 'PostgreSQL', 'data', 'postgresql', [version('17', 'supported', '2029-11-10', 1050), version('13', 'ends_soon', '2026-12-26', 0)]),
+  tool('redis', 'Redis', 'data', 'redis', [version('8', 'unknown', null, null)]),
 ]
 
 export const source = (name: string, extra: Partial<Source> = {}): Source => ({

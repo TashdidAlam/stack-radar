@@ -130,7 +130,7 @@ paths:
     get:
       operationId: listTools
       summary: All known tools, with their versions and support dates
-      description: Ordered by name. Not paged, there are about 40.
+      description: Ordered by name. Not paged, there are about 90.
       responses:
         '200':
           description: All tools.
@@ -373,12 +373,22 @@ components:
 
     Tool:
       type: object
-      required: [id, name, has_versions, versions, support_checked_at]
+      required: [id, name, group, logo, has_versions, versions, support_checked_at]
       properties:
         id:
           $ref: '#/components/schemas/ToolId'
         name:
           type: string
+        group:
+          type: string
+          description: Where My stack lists the tool.
+          enum: [cloud, aws, azure, containers, iac, cicd, monitoring, network, os, languages, data, apps, ai]
+        logo:
+          type: [string, 'null']
+          pattern: '^(devicon:)?[a-z0-9]+$'
+          description: >-
+            Name of a logo that the web app holds: a Simple Icons slug, or
+            "devicon:" and a Devicon name. Null if there is none.
         has_versions:
           type: boolean
           description: False if a version doesn't matter for this tool. Then `versions` is empty.
