@@ -609,7 +609,7 @@ function App() {
         {page === '' ? 'Skip to the list' : 'Skip to the content'}
       </button>
       <header className="top">
-        <span className="brand" translate="no">Stack Radar</span>
+        <a className="brand" href={go('')} translate="no">Stack Radar</a>
         <nav aria-label="Pages">
           {Object.entries(NAV).map(([name, text]) => (
             // On a phone, Status opens from Today (brief).

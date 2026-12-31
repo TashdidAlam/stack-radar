@@ -1,8 +1,8 @@
 # Stack Radar
 
-A news page that shows which security, AI and cloud news affects the tools you use. Version 1 is finished. A team of agents built it. Version 2.0 is built by Claude alone, without that team.
+A news page that shows which security, AI and cloud news affects the tools you use. Version 1 is finished. A team of agents built it. Versions 2.0 and 2.1 are built by Claude alone, without that team. 2.0 is finished, 2.1 is being built.
 
-Read `docs/brief.md` first: it holds the owner's decisions and the steps of 2.0, and it wins over all other documents. `docs/spec.md` and `docs/api.yaml` describe how version 1 behaves.
+Read `docs/brief.md` first: it holds the owner's decisions and the steps of 2.0 and 2.1, and it wins over all other documents. `docs/spec.md` and `docs/api.yaml` describe how version 1 behaves.
 
 ## How a step works
 
@@ -15,7 +15,7 @@ One step of the brief is one session, one branch and one pull request. The app w
 5. A change of behaviour updates `docs/spec.md` and `docs/api.yaml` in the same pull request.
 6. Open the pull request with the template filled in. Get the six checks green. Then stop.
 
-Step 1 runs on Opus, the other steps on Sonnet.
+All four steps of 2.1 run on Sonnet. If a step fails twice on the same thing, start it again on Opus.
 
 ## Tests
 

@@ -1,6 +1,6 @@
 // The radar: four sectors, three rings, one dot for each thing to do. The list says the
 // same in words, so for a screen reader it is one picture with a short name.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { ShapePath } from './parts'
 import { RINGS, type Todo } from './todo'
 import { count } from './words'
@@ -17,6 +17,10 @@ type Box = [number, number, number, number]
 const overlaps = (a: Box, b: Box) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
 /** Rough width of a text in the typeface of the radar. */
 const wide = (text: string) => text.length * 7.2
+/** The names of the rings follow their ring from the top, this far inside it, so that no line crosses them. */
+const INSIDE = 15
+/** Where the number of a cell can stand: its own place first, then a bit further out or in. */
+const SHIFT = [0, 0.09, -0.09]
 
 function draw(w: number, todos: Todo[]) {
   const c = w / 2
@@ -25,32 +29,55 @@ function draw(w: number, todos: Todo[]) {
   const cells = new Map<string, Todo[]>()
   for (const t of todos) cells.set(`${t.kind}-${t.ring}`, [...(cells.get(`${t.kind}-${t.ring}`) ?? []), t])
 
+  // The names of the sectors in the corners and of the rings along their rings.
   const taken: Box[] = [
     [0, 0, 120, 36], [w - 120, 0, w, 36], [w - 120, w - 36, w, w], [0, w - 36, 120, w],
-    ...EDGE.map((e): Box => [c, c - r * e, c + 70, c - r * e + 20]),
+    ...EDGE.map((e, i): Box => {
+      const turn = (wide(RINGS[i]) + 6) / (r * e - INSIDE)
+      return [c, c - r * e + 4, c + wide(RINGS[i]) + 6, c - (r * e - INSIDE) * Math.cos(turn) + 4]
+    }),
   ]
-  const dots: { todo: Todo; x: number; y: number; delay: number }[] = []
-  const more: { x: number; y: number; text: string }[] = []
-  for (const list of cells.values()) {
-    const shown = list.slice(0, dotsFor(w))
-    const { kind, ring } = list[0]
-    const slots = shown.length + (list.length > shown.length ? 1 : 0)
-    const place = (i: number) => {
-      const a = CUT[kind] + (CUT[kind + 1] - CUT[kind]) * (0.08 + (0.84 * (i + 0.5)) / slots)
-      const [x, y] = at(a, MIDDLE[ring])
-      return { x, y, delay: ((a - CUT[0]) / (CUT[4] - CUT[0])) * 1.05 }
-    }
-    shown.forEach((todo, i) => {
-      const p = place(i)
-      dots.push({ todo, ...p })
-      taken.push([p.x - 10, p.y - 10, p.x + 10, p.y + 10])
-    })
-    if (slots > shown.length) {
-      const p = place(shown.length)
-      more.push({ x: p.x, y: p.y, text: `+${list.length - shown.length}` })
-      taken.push([p.x - 12, p.y - 10, p.x + 12, p.y + 10])
+
+  const groups = [...cells.values()]
+  const shown = groups.map(list => Math.min(list.length, dotsFor(w)))
+  const place = (group: number, i: number, shift = 0) => {
+    const { kind, ring } = groups[group][0]
+    const slots = shown[group] + (groups[group].length > shown[group] ? 1 : 0)
+    const a = CUT[kind] + (CUT[kind + 1] - CUT[kind]) * (0.08 + (0.84 * (i + 0.5)) / slots)
+    const [x, y] = at(a, MIDDLE[ring] + shift)
+    return { x, y, delay: ((a - CUT[0]) / (CUT[4] - CUT[0])) * 1.05 }
+  }
+  const mark = ({ x, y }: { x: number; y: number }): Box => [x - 10, y - 10, x + 10, y + 10]
+
+  // A number never lies under a mark: it moves, or its cell shows one mark less.
+  let numbers: { group: number; x: number; y: number; text: string; box: Box }[] = []
+  for (let full = true; full;) {
+    full = false
+    const marks = groups.flatMap((_, g) => Array.from({ length: shown[g] }, (_, i) => mark(place(g, i))))
+    numbers = []
+    for (const [g, list] of groups.entries()) {
+      if (list.length === shown[g]) continue
+      const text = `+${list.length - shown[g]}`
+      const half = wide(text) / 2 + 1
+      const free = SHIFT.map(shift => {
+        const p = place(g, shown[g], shift)
+        const box: Box = [p.x - half, p.y - 7, p.x + half, p.y + 8]
+        return { group: g, x: p.x, y: p.y, text, box }
+      }).find(n => ![...marks, ...taken, ...numbers.map(o => o.box)].some(t => overlaps(t, n.box)))
+      if (!free && shown[g] > 0) {
+        shown[g]--
+        full = true
+        break
+      }
+      const p = place(g, shown[g])
+      numbers.push(free ?? { group: g, x: p.x, y: p.y, text, box: [p.x - half, p.y - 7, p.x + half, p.y + 8] })
     }
   }
+
+  const dots: { todo: Todo; x: number; y: number; delay: number }[] = groups.flatMap((list, g) =>
+    list.slice(0, shown[g]).map((todo, i) => ({ todo, ...place(g, i) })))
+  const more = numbers
+  taken.push(...dots.map(mark), ...more.map(m => m.box))
   // Names for the dots of now and this week, only where nothing is in the way.
   const tags: { x: number; y: number; anchor: 'start' | 'middle' | 'end'; text: string }[] = []
   const named = new Set<string>()
@@ -90,6 +117,7 @@ export function Radar({ todos, selected, onOpen, unread }: Props) {
   const [w, setWidth] = useState(0)
   // It moves once, when the page opens.
   const [play, setPlay] = useState(true)
+  const id = useId()
   useLayoutEffect(() => {
     const watch = new ResizeObserver(() => setWidth(box.current!.clientWidth))
     watch.observe(box.current!)
@@ -119,12 +147,20 @@ export function Radar({ todos, selected, onOpen, unread }: Props) {
             const off = unread.includes(i)
             return (
               <g key={name} textAnchor={anchor}>
-                <text className={off ? 'sector off' : 'sector'} x={x} y={y}>{name}</text>
-                {off && <text x={x} y={y + 16}>not checked</text>}
+                <text className="sector" x={x} y={y}>{name}</text>
+                {off && <text className="off-note" x={x} y={y + 16}>not checked</text>}
               </g>
             )
           })}
-          {RINGS.map((name, i) => <text key={name} x={c + 6} y={c - r * EDGE[i] + 15}>{name}</text>)}
+          {RINGS.map((name, i) => {
+            const bend = r * EDGE[i] - INSIDE
+            return (
+              <g key={name}>
+                <path id={`${id}-${i}`} fill="none" d={`M${c} ${c - bend}A${bend} ${bend} 0 0 1 ${c + bend} ${c}`} />
+                <text><textPath href={`#${id}-${i}`} startOffset="6">{name}</textPath></text>
+              </g>
+            )
+          })}
           {tags.map(t => <text key={`${t.x}-${t.y}`} className="tag" x={t.x} y={t.y} textAnchor={t.anchor}>{t.text}</text>)}
           {more.map(m => <text key={`${m.x}-${m.y}`} className="tag" x={m.x} y={m.y + 4} textAnchor="middle">{m.text}</text>)}
           {dots.map(({ todo, x, y, delay }) => (
