@@ -4,7 +4,7 @@ Stack Radar is a news page for security, AI and cloud news. You tell it which to
 
 **Goal:** the one page you open in the morning. After 30 seconds you know what to do today, and it looks good enough to show to others.
 
-This file holds the decisions of the owner. If another document disagrees with it, this file wins. Version 2.0 is finished; what 2.1 changes is in [Version 2.1](#version-21), and where the two differ, 2.1 wins. Version 1 is finished: `README.md` says what it does, `docs/spec.md` and `docs/api.yaml` how it behaves. A step that changes behaviour updates those two in the same pull request.
+This file holds the decisions of the owner. If another document disagrees with it, this file wins. Versions 2.0 and 2.1 are finished; what 2.1 changed is in [Version 2.1](#version-21), and where the two differ, 2.1 wins. Version 1 is finished: `README.md` says what it does, `docs/spec.md` and `docs/api.yaml` how it behaves. A step that changes behaviour updates those two in the same pull request.
 
 ## Where it runs
 
@@ -304,5 +304,5 @@ Each step is one session, one branch and one pull request, as in 2.0.
 
 ## Open questions
 
-1. Which ready-made set of tools should be the default: AWS and Kubernetes, or Azure and Databricks? (step 3)
+1. Which ready-made set of tools should be the default: AWS and Kubernetes, or Azure and Databricks? Answered: none is chosen in advance.
 2. Should there be a public link? Answered on 31 December 2026: no.

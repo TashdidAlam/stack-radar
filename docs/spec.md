@@ -116,10 +116,10 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 
 ### My stack
 
-42. My stack lists the tools in groups, in a fixed order, each with its logo or its initials. A search field filters by name. The chosen tools stand in one place, where each can be removed, on a phone above the groups.
+42. My stack lists the tools in groups, in a fixed order, each with its logo or its initials. A search field filters by name. The chosen tools stand in one place, where each can be removed, on a phone above the groups. Under a chosen tool with versions stand its chosen versions, each with a button to remove it, and a list with an "Add" button adds another one.
 43. A **ready-made set** adds its tools that are not chosen yet, without versions, and keeps the rest of the choice. The sets are AWS and Kubernetes, Azure and Databricks, Linux servers, Web apps, Windows and Microsoft, and AI. None is chosen in advance.
 44. **The link** is the address of the portal, then `#/use/` and the chosen IDs. It holds no versions. What stands behind the `#` is not sent to a server. Opening it changes nothing by itself: the page lists the tools and asks to add them, to replace the choice, or to keep it. Tools that stay keep their versions, and unknown IDs are ignored.
-45. Adding a set or a link, replacing and removing all can be undone.
+45. Adding a set or a link, replacing, removing all and removing a version can be undone.
 
 ### Community posts and noise
 

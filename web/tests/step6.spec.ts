@@ -186,6 +186,8 @@ test('rule 65: Ctrl+K finds actions, tools and stories, and gives the focus back
   await page.keyboard.press('Escape')
   await expect(menu(page)).toHaveCount(0)
   await expect(row(page, 'Ingress').locator('.open')).toBeFocused()
+  // A closed dialog has no role any more. It is gone once its close event is handled: a Ctrl+K before that is lost.
+  await expect(page.locator('dialog.menu')).toHaveCount(0)
 
   // An action by some of its letters.
   await page.keyboard.press('Control+k')
