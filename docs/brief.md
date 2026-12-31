@@ -1,10 +1,10 @@
-# Brief: version 2.0
+# Brief: version 2.0 and 2.1
 
 Stack Radar is a news page for security, AI and cloud news. You tell it which tools you use, and it says what to do today.
 
 **Goal:** the one page you open in the morning. After 30 seconds you know what to do today, and it looks good enough to show to others.
 
-This file holds the decisions of the owner. If another document disagrees with it, this file wins. Version 1 is finished: `README.md` says what it does, `docs/spec.md` and `docs/api.yaml` how it behaves. A step that changes behaviour updates those two in the same pull request.
+This file holds the decisions of the owner. If another document disagrees with it, this file wins. Version 2.0 is finished; what 2.1 changes is in [Version 2.1](#version-21), and where the two differ, 2.1 wins. Version 1 is finished: `README.md` says what it does, `docs/spec.md` and `docs/api.yaml` how it behaves. A step that changes behaviour updates those two in the same pull request.
 
 ## Where it runs
 
@@ -47,7 +47,7 @@ The owner chose the design on 30 December 2026: `docs/design/today.html`. It ope
 - **Layout of Today:** the list on the left, sorted by when (now, this week, later), and a large round radar on the right. The story panel opens over the radar, so the list stays in place. On the phone the radar comes first.
 - **Buttons of a story:** Done takes it off the list, Save keeps it, Later hides it until tomorrow. Copy ticket text copies the facts and links as plain text. The app isn't connected to a ticket system.
 - **One thing to remember:** a radar on Today. It has four sectors (security holes, new versions, end of support, outages) and three rings (now, this week, later). Each dot is one thing to do. The list beside it says the same in words, so nobody has to read the radar.
-- **Everything else is calm:** rows instead of boxes, one typeface (Schibsted Grotesk, open licence), grey surfaces, red and orange only for urgency.
+- **Everything else is calm:** rows instead of boxes, one typeface (Schibsted Grotesk, open licence), red and orange only for urgency. The colors are "Blue dial" (2.1): a blue radar that looks the same in light and dark, and blue for links and controls.
 - **Light and dark** with a switch, and two row heights. Not a black page with one acid-green accent.
 - **Motion:** the radar moves once when the page opens, and not at all if the system asks for less motion. Keys react at once.
 - **Three ways to do everything:** a button, a key and the `Ctrl+K` menu. Keys: `j` and `k` to move, `e` done, `s` save, `z` later, `o` open, `/` search, `r` refresh. Done, saved and later can be undone.
@@ -255,6 +255,29 @@ Each step is one session, one branch and one pull request. The app works after e
 | 6 | Fixed versions, ticket text, saved, later, search, `Ctrl+K`, keys, week view, a page per tool with its news, versions and incidents. Test of the export with hostile headlines | The page says what to do |
 | 7 | Attack test of the whole app. The app can be installed. A public link was built here and removed again (31 December 2026) | An app that was attacked and fixed |
 | 8 | Check of keyboard, screen reader, contrast and speed. New pictures, README and project pages | Version 2.0 is finished |
+
+## Version 2.1
+
+The owner approved the plan on 31 December 2026.
+
+| Question | Decision |
+|---|---|
+| Colors | "Blue dial", in dark and light |
+| Name | It stays Stack Radar |
+| Name at the top left | A click opens Today |
+| App icon | Blue, same drawing |
+| Several versions per tool | Yes, each with its own support date, patch reminder and radar dot. The news is still not filtered by version |
+| More websites | The 12 suggested ones, as far as they pass a check. Ten passed; the Databricks Blog and The Decoder are left out |
+| Feeds that `robots.txt` closes | The Register goes, The Decoder is not added. Azure Blog and Lobsters stay as a known exception |
+
+Each step is one session, one branch and one pull request, as in 2.0.
+
+| Step | Work | What you have at the end |
+|---|---|---|
+| 1 | The new look: colors, icon, the name opens Today, two small repairs on the radar | Blue dial |
+| 2 | The feeds: ten in, The Register out | 73 feeds, no dead one |
+| 3 | Several versions per tool | Each version with its own dates, patches and dot |
+| 4 | Last check, pictures and texts | 2.1 is finished |
 
 ## Open questions
 

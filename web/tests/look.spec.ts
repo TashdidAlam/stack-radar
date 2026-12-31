@@ -1,6 +1,6 @@
 // 2-7 on the real pages (3b-14), and the speed with 10,000 stories (3b-4).
-import type { Page } from '@playwright/test'
-import { TOOLS, ago, choose, cve, expect, item, source, status, story, test } from './fixtures'
+import type { BrowserContext, Page } from '@playwright/test'
+import { TOOLS, ago, choose, cve, expect, item, source, status, story, test, type Api } from './fixtures'
 import type { Incident, Notice, Provider, Story } from '../src/api'
 
 const LONG = 'An-unbroken-word-that-goes-on-and-on-'.repeat(6)
@@ -87,9 +87,9 @@ async function each(page: Page, stories: Story[], check: (name: string) => Promi
   }
 }
 
-/** Text with less than 4.5:1 against what is behind it. */
-const lowContrast = (page: Page) =>
-  page.evaluate(() => {
+/** Text with less than 4.5:1 against what is behind it, in one part of the page. The radar has its own test. */
+const lowContrast = (page: Page, part = 'body') =>
+  page.evaluate(part => {
     const rgb = (c: string) => c.match(/[\d.]+/g)!.map(Number)
     const light = (c: number[]) => {
       const [r, g, b] = c.map(v => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4))
@@ -104,7 +104,8 @@ const lowContrast = (page: Page) =>
     }
     const bad: string[] = []
     let seen = 0
-    for (const e of document.body.querySelectorAll('*')) {
+    const parts = [...document.querySelectorAll(part)]
+    for (const e of parts.flatMap(p => [p, ...p.querySelectorAll('*')])) {
       const own = [...e.childNodes].some(n => n.nodeType === 3 && n.textContent!.trim())
       const field = e.matches('input[type=search], select')
       if ((!own && !field) || e.closest('.hidden, option, svg, [aria-hidden]') || !e.checkVisibility({ contentVisibilityAuto: false })) continue
@@ -114,7 +115,33 @@ const lowContrast = (page: Page) =>
       if (ratio < 4.5) bad.push(`${e.tagName}.${e.className} "${e.textContent!.slice(0, 30)}" ${ratio.toFixed(2)}`)
     }
     return { seen, bad }
+  }, part)
+
+/** Moves the mouse over two of each kind of control and checks what is then on it. */
+async function lowContrastUnderMouse(page: Page) {
+  const found: string[] = []
+  const hovered = await page.evaluate(() => {
+    const kinds = new Map<string, number>()
+    let n = 0
+    for (const e of document.querySelectorAll<HTMLElement>('a[href], button, summary, label.pick, [role=option]')) {
+      if (!e.checkVisibility({ visibilityProperty: true }) || e.closest('.skip, .panel:not(.show)') || (e as HTMLButtonElement).disabled) continue
+      const kind = `${e.tagName} ${e.className} ${e.parentElement!.className} ${e.getAttribute('aria-pressed')} ${e.getAttribute('aria-current')}`
+      kinds.set(kind, (kinds.get(kind) ?? 0) + 1)
+      if (kinds.get(kind)! <= 2) e.dataset.hover = String(n++)
+    }
+    return n
   })
+  for (let i = 0; i < hovered; i++) {
+    const control = page.locator(`[data-hover="${i}"]`)
+    // A control of a row may be hidden until the row has the mouse.
+    if (!(await control.count())) continue
+    await control.hover({ force: true })
+    found.push(...(await lowContrast(page, `.row:has([data-hover="${i}"]), [data-hover="${i}"]`)).bad)
+  }
+  await page.evaluate(() => document.querySelectorAll<HTMLElement>('[data-hover]').forEach(e => delete e.dataset.hover))
+  await page.mouse.move(0, 0)
+  return found
+}
 
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`2-7: contrast of at least 4.5:1, ${colorScheme}`, async ({ page, context, api }) => {
@@ -126,8 +153,28 @@ for (const colorScheme of ['light', 'dark'] as const) {
       const found = await lowContrast(page)
       expect(found.seen, name).toBeGreaterThan(5)
       expect(found.bad, name).toEqual([])
+      expect(await lowContrastUnderMouse(page), `${name}, under the mouse`).toEqual([])
     }
+    test.setTimeout(180_000)
     await each(page, stories, check)
+    // The menu of Ctrl+K and the short note at the bottom.
+    await page.goto('/')
+    await expect(page.locator('#list .open').first()).toBeVisible()
+    await page.keyboard.press('Control+k')
+    await expect(page.getByRole('dialog')).toBeVisible()
+    const menu = await lowContrast(page, '.menu')
+    expect(menu.seen).toBeGreaterThan(5)
+    expect(menu.bad, 'menu').toEqual([])
+    expect(await lowContrastUnderMouse(page), 'menu, under the mouse').toEqual([])
+    await page.keyboard.press('Escape')
+    await page.locator('#list .group .open').first().focus()
+    await page.keyboard.press('z')
+    await expect(page.locator('.toast')).toBeVisible()
+    const note = await lowContrast(page, '.toast')
+    expect(note.seen).toBeGreaterThan(1)
+    expect(note.bad, 'toast').toEqual([])
+    await page.locator('.toast button').hover()
+    expect((await lowContrast(page, '.toast')).bad, 'toast, under the mouse').toEqual([])
     await page.goto('/')
     api.answers.stories = 500
     await page.reload()
@@ -135,6 +182,104 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await check('error')
   })
 }
+
+/** All four sectors and all three rings, with more things in a cell than it shows. */
+async function crowd(context: BrowserContext, api: Api) {
+  await choose(context, { kubernetes: '1.32', nodejs: '20', postgresql: '13', 'github-actions': '', redis: '' })
+  api.answers.stories = (['exploited', 'high', 'unknown', 'lower'] as const).flatMap(level =>
+    Array.from({ length: 12 }, (_, n) => story(`${level} ${n}`, level, [n % 3 === 0 ? 'github-actions' : n % 3 === 1 ? 'redis' : 'kubernetes'])))
+  const day = new Date(Date.now() - 864e5).toISOString().slice(0, 10)
+  api.answers.providers = PROVIDERS
+  api.answers.tools = TOOLS.map(t => ({ ...t, versions: t.versions.map(v => ({ ...v, latest: `${v.version}.9`, latest_date: day })) }))
+}
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`radar: words 4.5:1, marks and lines 3:1, ${colorScheme}`, async ({ page, context, api }) => {
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
+    await crowd(context, api)
+    // The status pages can't be read, so that a sector says "not checked".
+    api.answers.providers = 500
+    await page.goto('/')
+    await expect(page.locator('.dot').first()).toBeVisible()
+    const found = await page.evaluate(() => {
+      const light = (c: string) => {
+        const [r, g, b] = c.match(/[\d.]+/g)!.map(Number).map(v => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4))
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+      }
+      const ratio = (a: string, b: string) => (Math.max(light(a), light(b)) + 0.05) / (Math.min(light(a), light(b)) + 0.05)
+      const style = (e: Element) => getComputedStyle(e)
+      const rings = [...document.querySelectorAll<SVGCircleElement>('.scope circle[class^=ring]')]
+      const dial = rings.map(e => style(e).fill)
+      const pageColor = style(document.body).backgroundColor
+      const bad: string[] = []
+      let words = 0
+      for (const e of document.querySelectorAll<SVGTextElement>('.scope text')) {
+        // A name or a number has its own outline; a corner lies on the page; all else on the dial.
+        const behind = e.classList.contains('tag') ? [style(e).stroke] : e.matches('.sector, .off-note') ? [pageColor] : dial
+        words++
+        for (const b of behind) if (ratio(style(e).fill, b) < 4.5) bad.push(`text ${e.textContent} ${ratio(style(e).fill, b).toFixed(2)}`)
+      }
+      const marks = [...document.querySelectorAll('.dot .g-exploited, .dot .g-high, .dot .g-unknown, .dot .g-plan')]
+      for (const e of marks) {
+        const color = style(e).fill === 'none' ? style(e).stroke : style(e).fill
+        for (const b of dial) if (ratio(color, b) < 3) bad.push(`mark ${e.getAttribute('class')} ${ratio(color, b).toFixed(2)}`)
+      }
+      for (const e of [...rings, ...document.querySelectorAll('.scope .line')]) {
+        for (const b of dial) if (ratio(style(e).stroke, b) < 3) bad.push(`line ${ratio(style(e).stroke, b).toFixed(2)}`)
+      }
+      return { words, marks: marks.length, notChecked: document.querySelectorAll('.scope .off-note').length, bad: [...new Set(bad)] }
+    })
+    expect(found.words).toBeGreaterThan(8)
+    expect(found.marks).toBeGreaterThan(10)
+    expect(found.notChecked).toBeGreaterThan(0)
+    expect(found.bad).toEqual([])
+  })
+}
+
+for (const width of [375, 390, 1280]) {
+  test(`radar: no number under a mark and no line through the names of the rings at ${width} px`, async ({ page, context, api }) => {
+    await page.setViewportSize({ width, height: 800 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await crowd(context, api)
+    await page.goto('/')
+    await expect(page.locator('.dot').first()).toBeVisible()
+    const found = await page.evaluate(() => {
+      const box = (e: Element) => e.getBoundingClientRect()
+      const numbers = [...document.querySelectorAll('.scope text.tag')].filter(e => /^\+\d+$/.test(e.textContent!))
+      const marks = [...document.querySelectorAll('.dot .g-exploited, .dot .g-high, .dot .g-unknown, .dot .g-plan')]
+      const covered = numbers.flatMap(n => marks.filter(m => {
+        const [a, b] = [box(n), box(m)]
+        // The box of a text is a bit larger than its letters.
+        return a.left < b.right - 1 && b.left < a.right - 1 && a.top + 2 < b.bottom && b.top < a.bottom - 2
+      }).map(m => `${n.textContent} under ${m.getAttribute('class')}`))
+      const circles = [...document.querySelectorAll<SVGCircleElement>('.scope circle[class^=ring]')]
+      const names = [...document.querySelectorAll<SVGTextElement>('.scope text')].filter(t => ['Now', 'This week', 'Later'].includes(t.textContent!))
+      const crossed = names.flatMap(t => Array.from({ length: t.getNumberOfChars() }, (_, i) => {
+        const at = t.getExtentOfChar(i)
+        const far = Math.hypot(at.x + at.width / 2 - circles[0].cx.baseVal.value, at.y + at.height / 2 - circles[0].cy.baseVal.value)
+        return circles.some(c => Math.abs(far - c.r.baseVal.value) < 6) ? t.textContent : null
+      }).filter(Boolean))
+      return { numbers: numbers.length, names: names.length, covered, crossed }
+    })
+    expect(found.numbers).toBeGreaterThan(0)
+    expect(found.names).toBe(3)
+    expect(found.covered).toEqual([])
+    expect(found.crossed).toEqual([])
+  })
+}
+
+test('the name at the top left opens Today, by mouse and by keyboard', async ({ page, context }) => {
+  await choose(context, { kubernetes: '' })
+  const name = page.getByRole('link', { name: 'Stack Radar', exact: true })
+  await page.goto('/#/news')
+  await name.click()
+  await expect(page.locator('nav [aria-current]')).toHaveText('Today')
+  await page.goto('/#/tools')
+  await expect(page.locator('nav [aria-current]')).toHaveText('My stack')
+  await name.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('nav [aria-current]')).toHaveText('Today')
+})
 
 for (const width of [375, 390, 1280]) {
   test(`2-7: nothing is cut off and no sideways scroll at ${width} px`, async ({ page, context, api }) => {
