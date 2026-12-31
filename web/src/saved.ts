@@ -19,7 +19,7 @@ export interface Kept {
   tools: string[]
 }
 export interface Saved {
-  /** Tool ID to version; '' if no version is chosen. */
+  /** Tool ID to its versions, see versionsOf(); '' if no version is chosen. */
   tools: Record<string, string>
   /** Story ID to what the story was when it was marked as done. */
   done: Record<string, Mark>
@@ -33,6 +33,14 @@ export interface Saved {
   kept: Record<string, Kept>
 }
 export const MAX_KEPT = 500
+export const MAX_VERSIONS = 50
+
+/**
+ * The versions in the saved text of a tool, which has a space between them: "1.33 1.35". One text
+ * per tool, so that a tab that still runs 2.0 keeps the tool. Doubles and overlong words are not taken.
+ */
+export const versionsOf = (text = ''): string[] =>
+  [...new Set(text.split(/\s+/).filter(v => v && v.length <= 40))].slice(0, MAX_VERSIONS)
 
 /** From most to least urgent. */
 export const LEVELS: Urgency[] = ['exploited', 'high', 'unknown', 'lower', 'news']

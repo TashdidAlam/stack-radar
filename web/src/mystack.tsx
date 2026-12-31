@@ -3,7 +3,7 @@ import { useState } from 'react'
 import type { Tool } from './api'
 import { LOGOS } from './logos'
 import { go } from './parts'
-import { canSave, change, type Saved } from './saved'
+import { MAX_VERSIONS, canSave, change, versionsOf, type Saved } from './saved'
 import SETS from './sets.json'
 import { GROUPS, choiceLink } from './stack'
 import { count, list } from './words'
@@ -51,14 +51,26 @@ export function MyStack({ tools, chosen, setSaved, announce, linked, closeLink }
       announce('Undone')
     })
   }
-  /** A version, or null to remove the tool. */
-  const set = (id: string, version: string | null) =>
+  /** Adds the tool without a version, or removes it. */
+  const set = (id: string, on: boolean) =>
     edit(now => {
       const next = { ...now }
-      if (version === null) delete next[id]
-      else next[id] = version
+      if (on) next[id] = ''
+      else delete next[id]
       return next
     })
+  /** The versions of a chosen tool, changed in the newest saved state. */
+  const setVersions = (id: string, next: (have: string[]) => string[]) =>
+    edit(now => (Object.hasOwn(now, id) ? { ...now, [id]: next(versionsOf(now[id])).join(' ') } : now))
+  const removeVersion = (tool: Tool, version: string) => {
+    setVersions(tool.id, have => have.filter(v => v !== version))
+    // The button goes away with the version: the focus goes to the list, or else to the tool.
+    ;(document.getElementById(`v-${tool.id}`) ?? document.getElementById(`t-${tool.id}`))?.focus()
+    announce(`Removed ${tool.name} ${version}`, () => {
+      setVersions(tool.id, have => [...have, version])
+      announce('Undone')
+    })
+  }
   const add = (ids: string[]) => (now: Record<string, string>) =>
     ({ ...Object.fromEntries(ids.map(id => [id, ''])), ...now })
 
@@ -90,7 +102,7 @@ export function MyStack({ tools, chosen, setSaved, announce, linked, closeLink }
     <>
       <div className="head">
         <h1 tabIndex={-1}>My stack</h1>
-        <p>Choose what you use. A version is only used for support dates. News is shown for every version.</p>
+        <p>Choose what you use. You can choose several versions of a tool. They are only used for support dates and patches: news is shown for every version.</p>
         {canSave() && <p>Your choice stays in this browser and is never sent.</p>}
       </div>
       {!canSave() && (
@@ -160,10 +172,14 @@ export function MyStack({ tools, chosen, setSaved, announce, linked, closeLink }
                 <ul className="tiles">
                   {members.map(t => {
                     const version = chosen.get(t.id)
+                    // In the order of the tool's list; a version that left the list comes last.
+                    const place = (v: string) => (t.versions.findIndex(x => x.version === v) + 1) || Infinity
+                    const mine = versionsOf(version).sort((a, b) => place(a) - place(b))
+                    const more = mine.length < MAX_VERSIONS ? t.versions.filter(v => !mine.includes(v.version)) : []
                     return (
                       <li key={t.id} hidden={!matches(t)} className={version !== undefined ? 'on' : ''}>
                         <label className="pick">
-                          <input type="checkbox" checked={version !== undefined} onChange={e => set(t.id, e.target.checked ? '' : null)} />
+                          <input type="checkbox" id={`t-${t.id}`} checked={version !== undefined} onChange={e => set(t.id, e.target.checked)} />
                           <Logo tool={t} />
                           <span translate="no">{t.name}</span>
                         </label>
@@ -171,19 +187,40 @@ export function MyStack({ tools, chosen, setSaved, announce, linked, closeLink }
                           <a className="tool-page" href={go(`tool/${t.id}`)}>News and versions<span className="hidden"> of {t.name}</span></a>
                         )}
                         {version !== undefined && t.has_versions && (
-                          !t.versions.length ? (
-                            <p className="version">{version && `Version ${version}. `}The versions could not be read yet.</p>
-                          ) : (
-                            <div className="version">
-                              <label className="hidden" htmlFor={`v-${t.id}`}>Version of {t.name}</label>
-                              <select id={`v-${t.id}`} value={version} onChange={e => set(t.id, e.target.value)}>
-                                <option value="">No version</option>
-                                {t.versions.map(v => <option key={v.version} value={v.version}>Version {v.version}</option>)}
-                                {/* A saved version that is no longer in the list stays visible. */}
-                                {version && !t.versions.some(v => v.version === version) && <option value={version}>Version {version}</option>}
-                              </select>
-                            </div>
-                          )
+                          <div className="version">
+                            {mine.length > 0 && (
+                              <ul className="chips">
+                                {mine.map(v => (
+                                  <li key={v}>
+                                    <button type="button" onClick={() => removeVersion(t, v)}>
+                                      <span className="hidden">Remove version </span>
+                                      {v}
+                                      <span className="hidden"> of {t.name}</span>
+                                      <span className="x" aria-hidden="true">×</span>
+                                    </button>
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                            {!t.versions.length ? <p>The versions could not be read yet.</p> : (
+                              // A button adds: with the list closed, arrow keys would add every version they pass.
+                              <form onSubmit={e => {
+                                e.preventDefault()
+                                const picked = new FormData(e.currentTarget).get('version') as string
+                                if (!picked) return document.getElementById(`v-${t.id}`)?.focus()
+                                setVersions(t.id, have => [...have, picked])
+                                e.currentTarget.reset()
+                                announce(`Added ${t.name} ${picked}`)
+                              }}>
+                                <label className="hidden" htmlFor={`v-${t.id}`}>Version of {t.name}</label>
+                                <select id={`v-${t.id}`} name="version" defaultValue="">
+                                  <option value="">{more.length ? 'Version' : 'All chosen'}</option>
+                                  {more.map(v => <option key={v.version} value={v.version}>{v.version}</option>)}
+                                </select>
+                                <button type="submit">Add<span className="hidden"> to {t.name}</span></button>
+                              </form>
+                            )}
+                          </div>
                         )}
                       </li>
                     )
@@ -201,13 +238,13 @@ export function MyStack({ tools, chosen, setSaved, announce, linked, closeLink }
               {[...chosen].sort(([a], [b]) => name(a).localeCompare(name(b))).map(([id, version]) => (
                 <li key={id}>
                   <button type="button" onClick={() => {
-                    set(id, null)
+                    set(id, false)
                     // The button goes away with the tool: the focus stays in this box.
                     document.getElementById('chosen')!.focus()
                   }}>
                     <span className="hidden">Remove </span>
                     <span translate="no">{name(id)}</span>
-                    {version && <span className="soft"> {version}</span>}
+                    {version && <span className="soft"> {versionsOf(version).join(', ')}</span>}
                     <span className="x" aria-hidden="true">×</span>
                   </button>
                 </li>

@@ -1,4 +1,4 @@
-import { TOOLS, ago, choose, cve, expect, item, source, status, story, test, version } from './fixtures'
+import { TOOLS, addVersion, ago, choose, cve, expect, item, source, status, story, test, version, versionOf } from './fixtures'
 import type { Page } from '@playwright/test'
 
 const h1 = (page: Page) => page.locator('h1')
@@ -126,13 +126,13 @@ test('choose and remove tools with a version, kept after reload, shown in a seco
   await expect(second.getByRole('checkbox', { name: 'Kubernetes' })).not.toBeChecked()
 
   await page.getByRole('checkbox', { name: 'Kubernetes' }).check()
-  await page.getByLabel('Version of Kubernetes').selectOption('1.32')
+  await addVersion(page, 'Kubernetes', '1.32')
   await page.getByRole('checkbox', { name: 'GitHub Actions' }).check()
   await expect(page.getByLabel('Version of GitHub Actions')).toHaveCount(0)
-  await expect(second.getByLabel('Version of Kubernetes')).toHaveValue('1.32')
+  await expect(versionOf(second, 'Kubernetes', '1.32')).toBeVisible()
 
   await page.reload()
-  await expect(page.getByLabel('Version of Kubernetes')).toHaveValue('1.32')
+  await expect(versionOf(page, 'Kubernetes', '1.32')).toBeVisible()
   await page.getByRole('checkbox', { name: 'GitHub Actions' }).uncheck()
   await expect(second.getByRole('checkbox', { name: 'GitHub Actions' })).not.toBeChecked()
 
@@ -147,6 +147,7 @@ test('no request holds a tool, a version or a done mark', async ({ page, context
   api.answers.tools = [
     { id: 'qzx-tool', name: 'Qzxware', group: 'apps', logo: null, has_versions: true, support_checked_at: ago(1), versions: [
       version('73.19', 'ended', '2026-01-01', -300),
+      version('84.23', 'supported', '2029-01-01', 700),
     ] },
   ]
   const urgent = story('Hole in a thing', 'high', ['qzx-tool'])
@@ -156,7 +157,8 @@ test('no request holds a tool, a version or a done mark', async ({ page, context
   await page.goto('/#/use/qzx-tool')
   await page.getByRole('button', { name: 'Not now' }).click()
   await page.getByRole('checkbox', { name: 'Qzxware' }).check()
-  await page.getByLabel('Version of Qzxware').selectOption('73.19')
+  await addVersion(page, 'Qzxware', '73.19')
+  await addVersion(page, 'Qzxware', '84.23')
   await page.getByRole('link', { name: 'See what affects you' }).click()
   await markDone(page, 'Hole in a thing')
   await page.locator('.done-group summary').click()
@@ -166,12 +168,12 @@ test('no request holds a tool, a version or a done mark', async ({ page, context
   await expect(page.locator('.versions')).toContainText('73.19')
   await page.goto('/#/tools/qzx-tool')
   await page.reload()
-  await expect(page.getByLabel('Version of Qzxware')).toHaveValue('73.19')
+  await expect(versionOf(page, 'Qzxware', '84.23')).toBeVisible()
   await nav(page, 'News').click()
   await page.getByRole('button', { name: 'Refresh' }).click()
 
   expect(api.requests.length).toBeGreaterThan(5)
-  const secrets = ['qzx', '73.19', urgent.id, urgent.cves[0].id, 'done']
+  const secrets = ['qzx', '73.19', '84.23', urgent.id, urgent.cves[0].id, 'done']
   for (const request of api.requests) {
     const sent = JSON.stringify([request.url(), await request.allHeaders(), request.postData()]).toLowerCase()
     for (const secret of secrets) expect(sent, request.url()).not.toContain(secret.toLowerCase())
@@ -240,7 +242,7 @@ test('Versions: in order, asks for a version, due ones on Today, done until the 
   await expect(panel(page)).toContainText('Support ends today')
 
   await page.goto('/#/tools')
-  await page.getByLabel('Version of NGINX').selectOption('')
+  await versionOf(page, 'NGINX', '1.30').click()
   await nav(page, 'Versions').click()
   await page.getByRole('link', { name: 'Choose a version of NGINX' }).click()
   await expect(page.getByLabel('Version of NGINX')).toBeFocused()
@@ -546,7 +548,7 @@ test('unknown saved tools are ignored', async ({ page, context }) => {
   await expect(page.locator('.versions .label')).toHaveText(['Support date unknown'])
   await page.goto('/#/tools')
   await expect(page.getByRole('heading', { name: '1 tool chosen' })).toBeVisible()
-  await expect(page.getByLabel('Version of NGINX')).toHaveValue('0.1')
+  await expect(versionOf(page, 'NGINX', '0.1')).toBeVisible()
 })
 
 const BROKEN = {
@@ -716,9 +718,9 @@ test('My stack: groups, ready-made sets, undo, remove and search', async ({ page
 
   // What is already chosen keeps its version.
   await page.getByRole('checkbox', { name: 'PostgreSQL' }).check()
-  await page.getByLabel('Version of PostgreSQL').selectOption('17')
+  await addVersion(page, 'PostgreSQL', '17')
   await page.getByRole('button', { name: 'Web apps Add the other 4 of 5' }).click()
-  await expect(page.getByLabel('Version of PostgreSQL')).toHaveValue('17')
+  await expect(versionOf(page, 'PostgreSQL', '17')).toBeVisible()
 
   await page.getByRole('button', { name: 'Remove NGINX' }).click()
   await expect(page.getByRole('checkbox', { name: 'NGINX' })).not.toBeChecked()
@@ -758,7 +760,7 @@ test('a link carries the tools, without versions, and asks before it changes any
   await page.goto('/#/use/postgresql,kubernetes')
   await page.getByRole('button', { name: 'Replace my tools' }).click()
   await expect(page.getByRole('heading', { name: '2 tools chosen' })).toBeVisible()
-  await expect(page.getByLabel('Version of PostgreSQL')).toHaveValue('17')
+  await expect(versionOf(page, 'PostgreSQL', '17')).toBeVisible()
   await expect(page.getByRole('checkbox', { name: 'Redis' })).not.toBeChecked()
 
   await page.goto('/#/use/gone-tool')

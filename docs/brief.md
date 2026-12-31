@@ -291,6 +291,8 @@ The owner approved the plan on 31 December 2026.
 | More websites | The 12 suggested ones, as far as they pass a check. Ten passed; the Databricks Blog and The Decoder are left out |
 | Feeds that `robots.txt` closes | The Register goes, The Decoder is not added. Azure Blog and Lobsters stay as a known exception |
 
+**Versions:** on My stack the chosen versions stand under the tool, each with a button to remove it, and a list with an "Add" button adds another one. The button is there because a closed list changes with the arrow keys, which would add every version on the way. Versions, the tool page, the week and the radar show each version by itself. Versions stay in the browser and out of the link.
+
 Each step is one session, one branch and one pull request, as in 2.0.
 
 | Step | Work | What you have at the end |

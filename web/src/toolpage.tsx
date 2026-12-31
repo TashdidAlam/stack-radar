@@ -3,6 +3,7 @@ import { useState } from 'react'
 import type { Notice, Story, Tool, ToolVersion } from './api'
 import { Logo } from './mystack'
 import { NewsRow, Out, go } from './parts'
+import { versionsOf } from './saved'
 import { storyTodo } from './todo'
 import { Gaps, missing, why, type Freshness, type Lists } from './today'
 import { cap, count, current, date, supportClass, supportDate, supportLabel, when } from './words'
@@ -17,21 +18,21 @@ interface Props {
 /** Ended lines beyond the newest few are folded: some tools have dozens. */
 const ENDED_SHOWN = 2
 
-function Releases({ tool, mine }: { tool: Tool; mine: string | undefined }) {
+function Releases({ tool, mine }: { tool: Tool; mine: string[] }) {
   if (!tool.has_versions) return <p className="note">Stack Radar has no version dates for this tool.</p>
   if (!tool.versions.length) return <p className="note">The versions could not be read yet.</p>
   let ended = 0
-  const older = new Set(tool.versions.filter(v => v.support === 'ended' && ++ended > ENDED_SHOWN && v.version !== mine))
+  const older = new Set(tool.versions.filter(v => v.support === 'ended' && ++ended > ENDED_SHOWN && !mine.includes(v.version)))
   const lines = (of: ToolVersion[]) => (
     <ul className="releases">
       {of.map(v => {
         const row = { ...v, id: tool.id, name: tool.name }
         return (
-          <li key={v.version} className={v.version === mine ? 'on' : undefined}>
+          <li key={v.version} className={mine.includes(v.version) ? 'on' : undefined}>
             <div className="v-head">
               <h3>{v.version}</h3>
               <span className={`label ${supportClass(v.support)}`}>{supportLabel(row)}</span>
-              {v.version === mine && <span className="soft">The one you use</span>}
+              {mine.includes(v.version) && <span className="soft">{mine.length > 1 ? 'One you use' : 'The one you use'}</span>}
             </div>
             <p className="soft">
               {cap(supportDate(row))}.
@@ -72,6 +73,7 @@ export function ToolPage(props: Lists & Freshness & Props) {
   const offs = (notices ?? []).filter(n => n.tools.includes(tool.id))
   const run = (providers ?? []).filter(p => p.tools.includes(tool.id))
   const on = chosen.has(tool.id)
+  const mine = versionsOf(chosen.get(tool.id))
   const rowOf = (s: Story) => (
     <NewsRow key={s.id} story={s} why={why(s, tools, chosen)} read={read.has(s.id)}
       todo={on ? storyTodo(s, tools, chosen, saved) : undefined} {...pick} />
@@ -86,7 +88,7 @@ export function ToolPage(props: Lists & Freshness & Props) {
           <button type="button" onClick={() => props.onChoose(tool.id, !on)}>
             {on ? 'Remove from my tools' : 'Add to my tools'}
           </button>
-          {on && tool.has_versions && <a href={go(`tools/${tool.id}`)}>{chosen.get(tool.id) ? 'Change your version' : 'Choose your version'}</a>}
+          {on && tool.has_versions && <a href={go(`tools/${tool.id}`)}>{!mine.length ? 'Choose your version' : mine.length > 1 ? 'Change your versions' : 'Change your version'}</a>}
         </div>
       </div>
       <Gaps {...props} />
@@ -106,7 +108,7 @@ export function ToolPage(props: Lists & Freshness & Props) {
 
       <section className="part">
         <h2>Versions</h2>
-        <Releases tool={tool} mine={chosen.get(tool.id) || undefined} />
+        <Releases tool={tool} mine={mine} />
         {offs.length > 0 && (
           <>
             <h3 className="part-sub">Switched off soon</h3>

@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import type { Notice, Tool, ToolVersion } from './api'
 import { Out, go } from './parts'
+import { versionsOf } from './saved'
 import { Gaps, type Freshness } from './today'
 import { count, date, list, supportClass, supportDate, supportLabel, supportRows, type SupportRow } from './words'
 
@@ -24,7 +25,7 @@ const Release = ({ version, day, url }: { version: string; day: string | null; u
   </>
 )
 
-function Row({ row, tool }: { row: SupportRow; tool: Tool }) {
+function Row({ row, tool, several }: { row: SupportRow; tool: Tool; several: boolean }) {
   const version: ToolVersion | undefined = tool.versions.find(v => v.version === row.version)
   const newest = newestOf(tool)
   return (
@@ -46,7 +47,7 @@ function Row({ row, tool }: { row: SupportRow; tool: Tool }) {
         </dd>
       </dl>
       <p className="v-change">
-        <a href={go(`tools/${tool.id}`)}>Change your version<span className="hidden"> of {tool.name}</span></a>
+        <a href={go(`tools/${tool.id}`)}>Change your {several ? 'versions' : 'version'}<span className="hidden"> of {tool.name}</span></a>
       </p>
     </li>
   )
@@ -54,14 +55,16 @@ function Row({ row, tool }: { row: SupportRow; tool: Tool }) {
 
 function Mine({ tools, chosen }: { tools: Map<string, Tool>; chosen: Map<string, string> }) {
   const mine = [...chosen.keys()].map(id => tools.get(id)!)
-  const ask = mine.filter(t => t.has_versions && !chosen.get(t.id) && t.versions.length)
+  const ask = mine.filter(t => t.has_versions && !versionsOf(chosen.get(t.id)).length && t.versions.length)
   const without = mine.filter(t => !t.has_versions)
   const rows = supportRows(chosen, tools)
   return (
     <section className="part">
       <h2>Your versions</h2>
       <ul className="versions">
-        {rows.map(r => <Row key={r.id} row={r} tool={tools.get(r.id)!} />)}
+        {rows.map(r => (
+          <Row key={`${r.id}:${r.version}`} row={r} tool={tools.get(r.id)!} several={versionsOf(chosen.get(r.id)).length > 1} />
+        ))}
         {ask.map(t => {
           const newest = newestOf(t)
           return (

@@ -1,6 +1,6 @@
 // Made-up answers in the form of docs/api.yaml, and a stand-in for the API in the browser.
 import { readFileSync } from 'node:fs'
-import { test as base, expect, type BrowserContext, type Request } from '@playwright/test'
+import { test as base, expect, type BrowserContext, type Page, type Request } from '@playwright/test'
 import type { Cve, Item, Notice, Post, Provider, Source, Status, Story, Tool, ToolVersion, Urgency } from '../src/api'
 
 export { expect }
@@ -202,3 +202,13 @@ export const choose = (context: BrowserContext, tools: Record<string, string>) =
     if (location.protocol === 'about:') return
     if (!localStorage.getItem('stack-radar')) localStorage.setItem('stack-radar', JSON.stringify({ tools, done: {}, due: {} }))
   }, tools)
+
+/** On My stack: chooses a version in the list of a tool and adds it. */
+export async function addVersion(page: Page, tool: string, version: string) {
+  await page.getByLabel(`Version of ${tool}`).selectOption(version)
+  await page.getByRole('button', { name: `Add to ${tool}`, exact: true }).click()
+}
+
+/** The button on My stack that removes one version of a tool. */
+export const versionOf = (page: Page, tool: string, version: string) =>
+  page.getByRole('button', { name: `Remove version ${version} of ${tool}`, exact: true })

@@ -1,6 +1,6 @@
 // Order and words. Levels, times and support states come from the API.
 import type { Failure, Item, Provider, Source, Status, Story, Support, Tool, ToolVersion } from './api'
-import { LEVELS } from './saved'
+import { LEVELS, versionsOf } from './saved'
 
 export const level = (x: { urgency: Story['urgency'] }) => LEVELS.indexOf(x.urgency)
 export const LABELS = ['Attackers use this now', 'High risk', 'Urgency unknown', 'Lower risk', '']
@@ -74,12 +74,15 @@ const NOT_KNOWN = {
 
 export function supportRows(chosen: Map<string, string>, tools: Map<string, Tool>): SupportRow[] {
   const rows: SupportRow[] = []
-  for (const [id, version] of chosen) {
+  for (const [id, text] of chosen) {
     const tool = tools.get(id)!
+    const mine = versionsOf(text)
     // Without a chosen version there is only something to show if the versions could not be read.
-    if (!tool.has_versions || (!version && tool.versions.length)) continue
-    const found = tool.versions.find(v => v.version === version)
-    rows.push({ id, name: tool.name, ...(found ?? { ...NOT_KNOWN, version }) })
+    if (!tool.has_versions || (!mine.length && tool.versions.length)) continue
+    for (const version of mine.length ? mine : ['']) {
+      const found = tool.versions.find(v => v.version === version)
+      rows.push({ id, name: tool.name, ...(found ?? { ...NOT_KNOWN, version }) })
+    }
   }
   return rows.sort(
     (a, b) =>
@@ -128,13 +131,15 @@ export interface Patch {
 /** The newest patches of the reader's versions that came out lately. */
 export function newPatches(chosen: Map<string, string>, tools: Map<string, Tool>, now = Date.now()): Patch[] {
   const patches: Patch[] = []
-  for (const [id, chosenVersion] of chosen) {
+  for (const [id, text] of chosen) {
     const tool = tools.get(id)
-    const version = tool?.versions.find(v => v.version === chosenVersion)
-    // After the end of support there is nothing to update to. The first release of a line is no patch.
-    if (!tool || !version?.latest || !version.latest_date || version.support === 'ended' || version.latest_date === version.released) continue
-    const age = now - Date.parse(version.latest_date + 'T00:00')
-    if (age >= -864e5 && age <= NEW_DAYS * 864e5) patches.push({ tool, version })
+    for (const mine of versionsOf(text)) {
+      const version = tool?.versions.find(v => v.version === mine)
+      // After the end of support there is nothing to update to. The first release of a line is no patch.
+      if (!tool || !version?.latest || !version.latest_date || version.support === 'ended' || version.latest_date === version.released) continue
+      const age = now - Date.parse(version.latest_date + 'T00:00')
+      if (age >= -864e5 && age <= NEW_DAYS * 864e5) patches.push({ tool, version })
+    }
   }
   return patches
 }
