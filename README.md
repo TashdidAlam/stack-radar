@@ -1,13 +1,13 @@
 # stack-radar
 
-A news portal for security, AI and cloud news. You tell it which tools you use, and it answers one question first: does any of today's news affect me? It uses no AI model and no paid service. A team of AI agents built version 1. Version 2.0 was built with Claude, in pull requests that the owner merged. What it has to do is in [docs/brief.md](docs/brief.md) and [docs/spec.md](docs/spec.md).
+A news portal for security, AI and cloud news. You tell it which tools you use, and it answers one question first: does any of today's news affect me? It uses no AI model and no paid service. A team of AI agents built version 1. Versions 2.0 and 2.1 were built with Claude, in pull requests that the owner merged. What it has to do is in [docs/brief.md](docs/brief.md) and [docs/spec.md](docs/spec.md).
 
 ## What it does
 
 - Shows the latest news from 73 feeds, filtered by security, AI and cloud. A headline opens the original site.
 - The Community page shows what people talk about on Hacker News and Lobsters, and each story links to its discussions. A post never changes how urgent a story is.
 - Hides adverts and websites you mute, but never a story about your tools whose hole attackers use.
-- You choose your tools from a list of 95, in groups with logos or with ready-made sets, and a version where it matters. The choice stays in your browser. A link can carry it to another one.
+- You choose your tools from a list of 95, in groups with logos or with ready-made sets, and one or more versions where it matters. The choice stays in your browser. A link can carry it to another one.
 - The first page, Today, shows what to do now, this week and later, as a list and as a radar. It covers stories about your tools, open problems at your providers, support that ends soon and new patches.
 - The page updates itself, has a Refresh button and catches up after the computer wakes from sleep. It has a light and a dark theme and works on a phone.
 - Everything works with the keyboard alone, and text meets the WCAG AA contrast in both themes.
@@ -19,11 +19,11 @@ A news portal for security, AI and cloud news. You tell it which tools you use, 
 - The Versions page shows which of your versions soon lose support, their newest patch and the newest version, and what Azure and Databricks switch off.
 - The Status page shows open problems and planned work of AWS, Azure, Google Cloud, GitHub, Cloudflare, Claude, OpenAI, HashiCorp and GitLab, read every hour.
 
-The pictures show version 2.0 on a laptop with real news, on 31 December 2026.
+The pictures show version 2.1 on a laptop with real news, on 31 December 2026.
 
 Today, what to do first:
 
-![The Today page: ten things to do now, as a list and as a radar](docs/pictures/today.jpg)
+![The Today page: nine things to do now, as a list and as a radar](docs/pictures/today.jpg)
 
 One story, with the version that fixes the hole:
 
@@ -35,7 +35,7 @@ The news:
 
 Your versions:
 
-![The Versions page: support of Kubernetes 1.33 has ended, PostgreSQL 16 is supported](docs/pictures/versions.jpg)
+![The Versions page: support of Kubernetes 1.33 has ended, that of 1.35 ends in 59 days](docs/pictures/versions.jpg)
 
 On a phone, dark:
 
@@ -114,8 +114,8 @@ What does not work:
 - Two sites about the same news often stay two cards. The rules are strict: two cards are better than one wrong card.
 - A tool is found only by its name in the headline or the short text. "Amazon ECS" doesn't count as AWS. Go, Rust, React, Helm and Snowflake are also normal words, so some of their news is missed.
 - Some words fool it: "Sonnet 4-bay" counts as Claude, "Maya codex" as OpenAI.
-- The tool test got 97 of 100 real headlines right with 95 tools, labelled before the matching ran (the goal is 90).
-- Your version only changes the support dates. News is shown for every version.
+- The tool test gets 95 of 100 real headlines right with 95 tools (the goal is 90). The headlines were labelled by hand.
+- Your versions only change the support dates and patch reminders. News is shown for every version.
 - Every entry of the Kubernetes CVE feed counts as Kubernetes, also one about an add-on.
 - After a start, severity comes in slowly, because NVD is asked about one hole every 6.5 seconds. Until then it reads "unknown".
 - A CVE that a story names only in passing can make an attack story "Lower risk".
@@ -130,7 +130,7 @@ What does not work:
 - One screen reader was tried, NVDA 2026.3 with Chrome: what it says while the focus moves with the keyboard. Reading a page with its own reading keys was not tried.
 - With 1,000 stories a load of the list typically takes under a second, but the first one after a start can take longer.
 - In the story panel every missing fact of every hole reads "unknown", so one story can show the word several times.
-- The rings of the radar and the thin lines between parts have a contrast under 3:1. What the radar shows is also in the list.
+- The thin lines between the parts of a page have a contrast under 3:1.
 - Without a login GitHub answers 60 requests an hour from one address. When they are used up, the release feeds and GitHub's advisories are not read for a while, and the page says so.
 
 This list is not complete. More is in [the review of step 4](docs/reviews/4.md).

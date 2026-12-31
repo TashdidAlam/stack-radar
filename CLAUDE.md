@@ -1,6 +1,6 @@
 # Stack Radar
 
-A news page that shows which security, AI and cloud news affects the tools you use. Version 1 is finished. A team of agents built it. Versions 2.0 and 2.1 are built by Claude alone, without that team. 2.0 is finished, 2.1 is being built.
+A news page that shows which security, AI and cloud news affects the tools you use. Version 1 is finished. A team of agents built it. Versions 2.0 and 2.1 are built by Claude alone, without that team. 2.0 and 2.1 are finished.
 
 Read `docs/brief.md` first: it holds the owner's decisions and the steps of 2.0 and 2.1, and it wins over all other documents. `docs/spec.md` and `docs/api.yaml` describe how version 1 behaves.
 
