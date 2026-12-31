@@ -518,6 +518,8 @@ def test_releases_of_the_brief_are_read_like_news(sources):
         "helm/helm",
         "grafana/grafana",
         "anthropics/claude-code",
+        "hashicorp/terraform-provider-aws",
+        "hashicorp/terraform-provider-azurerm",
     ]
     assert len(brief["status"]) == 9
     assert {s["kind"] for s in brief["status"]} <= set(status.READERS)

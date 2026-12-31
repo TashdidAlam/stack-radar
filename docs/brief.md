@@ -96,7 +96,7 @@ The app calls no AI model and needs no paid service. Matching and grouping are p
 
 | Topic | Feeds |
 |---|---|
-| Security | `https://www.bleepingcomputer.com/feed/`, `https://krebsonsecurity.com/feed/`, `https://www.securityweek.com/feed/`, `https://www.darkreading.com/rss.xml`, `https://therecord.media/feed`, `https://www.theregister.com/security/headlines.atom` (redirects to `api.theregister.com`), `https://aws.amazon.com/security/security-bulletins/rss/feed/`, `https://kubernetes.io/docs/reference/issues-security/official-cve-feed/feed.xml` |
+| Security | `https://www.bleepingcomputer.com/feed/`, `https://krebsonsecurity.com/feed/`, `https://www.securityweek.com/feed/`, `https://www.darkreading.com/rss.xml`, `https://therecord.media/feed`, `https://aws.amazon.com/security/security-bulletins/rss/feed/`, `https://kubernetes.io/docs/reference/issues-security/official-cve-feed/feed.xml` |
 | AI | `https://openai.com/news/rss.xml`, `https://blog.google/technology/ai/rss/`, `https://huggingface.co/blog/feed.xml`, `https://techcrunch.com/category/artificial-intelligence/feed/`, `https://www.technologyreview.com/feed/` |
 | Cloud and tech | `https://aws.amazon.com/about-aws/whats-new/recent/feed/`, `https://www.microsoft.com/releasecommunications/api/v2/azure/rss`, `https://kubernetes.io/feed.xml`, `https://github.blog/feed/`, `https://feeds.arstechnica.com/arstechnica/index`, `https://www.wired.com/feed/rss`, `https://feeds.bbci.co.uk/news/technology/rss.xml` |
 
@@ -193,10 +193,30 @@ https://cveawg.mitre.org/api/cve/<CVE>                  (no login; lessThan = th
 https://api.github.com/advisories?cve_id=<CVE>          (second source, 60 requests an hour without login)
 ```
 
+**New in 2.1** (10 websites, tested on 31 Dec 2026). The Register left, so there are 73 news feeds.
+
+```text
+SECURITY
+https://www.helpnetsecurity.com/feed/
+https://securitylabs.datadoghq.com/rss/feed.xml
+CLOUD AND DEVOPS
+https://aws.amazon.com/blogs/security/feed/             (topic cloud: most posts are about AWS
+                                                        itself; one that names a CVE is security)
+https://aws.amazon.com/blogs/architecture/feed/
+https://aws.amazon.com/blogs/containers/feed/
+https://blog.aks.azure.com/rss.xml                      (every post counts for Azure Kubernetes Service)
+https://blog.fabric.microsoft.com/en-us/blog/feed/      (every post counts for Microsoft Fabric)
+AI
+https://mistral.ai/rss.xml
+NEW VERSIONS
+https://api.github.com/repos/<owner>/<repo>/releases
+  hashicorp/terraform-provider-aws, hashicorp/terraform-provider-azurerm
+```
+
 - **Fixed versions and severity** come from the official CVE records, read at once. NVD is slow and often late, so it is not the only source.
 - **New versions:** the endoflife.date API gives the newest version, its date and a link for almost every tool on the list, but not for AWS Lambda, AKS and Chrome.
 - **Hacker News:** one request brings all stories of the last 24 hours with more than 50 points. Our own tool rules find the tools in them, because the search is too loose.
-- **Left out:** Reddit and CISA's advisory feed refuse the request, Anthropic's blog has no feed at the tested address, the Databricks blog didn't answer, and Microsoft's MSRC list has thousands of entries.
+- **Left out:** Reddit and CISA's advisory feed refuse the request, Anthropic's blog has no feed at the tested address, the Databricks blog often takes over 30 seconds, The Decoder and The Register are closed by their `robots.txt`, and Microsoft's MSRC list has thousands of entries.
 
 ## Fixed choices
 
@@ -213,6 +233,7 @@ https://api.github.com/advisories?cve_id=<CVE>          (second source, 60 reque
 
 - Keep only the headline, the link, the date, the source and a snippet of at most 200 characters without formatting. Never the article, never a picture.
 - Every story names its source and links to it.
+- Read a feed or a status page only where the site's `robots.txt` allows it. Two known exceptions, which the owner kept on 31 December 2026: Azure Blog and Lobsters.
 - Read a feed at most every 30 minutes, and use what the server says about unchanged content.
 - Test data in the repo is made up, or holds headlines and links only.
 

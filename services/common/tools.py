@@ -22,6 +22,8 @@ FEED_TOOLS = {
     "debian-security": "debian",
     "gcp-releases": "google-cloud",
     "databricks-releases": "databricks",
+    "aks-blog": "azure-kubernetes-service",
+    "fabric-blog": "microsoft-fabric",
 }
 
 
