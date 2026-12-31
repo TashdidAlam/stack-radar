@@ -4,7 +4,7 @@ A news portal for security, AI and cloud news. You tell it which tools you use, 
 
 ## What it does
 
-- Shows the latest news from 64 feeds, filtered by security, AI and cloud. A headline opens the original site.
+- Shows the latest news from 73 feeds, filtered by security, AI and cloud. A headline opens the original site.
 - The Community page shows what people talk about on Hacker News and Lobsters, and each story links to its discussions. A post never changes how urgent a story is.
 - Hides adverts and websites you mute, but never a story about your tools whose hole attackers use.
 - You choose your tools from a list of 95, in groups with logos or with ready-made sets, and a version where it matters. The choice stays in your browser. A link can carry it to another one.

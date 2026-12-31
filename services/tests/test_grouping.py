@@ -263,12 +263,13 @@ def test_nor_when_the_correction_arrives_while_the_new_item_is_matched(
 
 # Step 4: real headlines of two sites. https://www.bleepingcomputer.com/news/security/
 # microsoft-shares-mitigations-for-unpatched-windows-smb-flaw/ and
-# https://www.theregister.com/security/2026/12/24/apply-mitigations-now-for-this-unpatched-windows-smb-bug/5318418
+# https://itdaily.com/news/software/microsoft-smb-flaw-windows-mitigations/
 
 
 def test_the_windows_smb_hole_is_one_story(put, stories):
     put("bleepingcomputer", "Microsoft shares mitigations for unpatched Windows SMB flaw")
-    put("theregister", "Apply mitigations now for this unpatched Windows SMB bug", hours_ago=7)
+    second = "Microsoft shares temporary mitigations for unpatched SMB flaw in Windows"
+    put("itdaily", second, hours_ago=7)
     assert len(stories()) == 1
 
 
