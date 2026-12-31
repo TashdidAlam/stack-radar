@@ -76,7 +76,7 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 
 ### Support dates
 
-24. The end of support and the newest versions come from the list of all products of endoflife.date, read once a day in one request. The end date is `eolFrom`. The reader picks one version per tool.
+24. The end of support and the newest versions come from the list of all products of endoflife.date, read once a day in one request. The end date is `eolFrom`. The reader can pick several versions of a tool, and each has its own support date, patch reminder (rule 58) and dot on the radar, and is marked as done or put off by itself. In the browser they are one text per tool with a space between them, such as `"1.33 1.35"`, so a choice saved by 2.0 stays as it is. Doubles are ignored, and so are versions after the 50th.
 
 | State | When | Shown |
 |---|---|---|
@@ -118,7 +118,7 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 
 42. My stack lists the tools in groups, in a fixed order, each with its logo or its initials. A search field filters by name. The chosen tools stand in one place, where each can be removed, on a phone above the groups.
 43. A **ready-made set** adds its tools that are not chosen yet, without versions, and keeps the rest of the choice. The sets are AWS and Kubernetes, Azure and Databricks, Linux servers, Web apps, Windows and Microsoft, and AI. None is chosen in advance.
-44. **The link** is the address of the portal, then `#/use/` and the chosen IDs. It holds no versions. What stands behind the `#` is not sent to a server. Opening it changes nothing by itself: the page lists the tools and asks to add them, to replace the choice, or to keep it. Tools that stay keep their version, and unknown IDs are ignored.
+44. **The link** is the address of the portal, then `#/use/` and the chosen IDs. It holds no versions. What stands behind the `#` is not sent to a server. Opening it changes nothing by itself: the page lists the tools and asks to add them, to replace the choice, or to keep it. Tools that stay keep their versions, and unknown IDs are ignored.
 45. Adding a set or a link, replacing and removing all can be undone.
 
 ### Community posts and noise
@@ -138,7 +138,7 @@ The rules of the portal, then the acceptance criteria per step. The owner's deci
 55. The releases of Kubernetes, Terraform, the Terraform providers for AWS and Azure, Argo CD, Helm, Grafana and Claude Code are read from the public REST API of GitHub, about every 2 hours (at least 115 minutes apart; GitHub allows 60 requests an hour without a login). Drafts and pre-releases are left out. The headline is built from the tool and the tag, such as "Helm v4.0.0 released"; the text of a release is only searched for CVE numbers and security fixes and is not stored. A release that names one is `security` and says "with security fixes". The link must lead to that release on github.com.
 56. The status pages of AWS, Azure, Google Cloud, GitHub, Cloudflare, Claude, OpenAI, HashiCorp and GitLab are read about every hour. An incident is **open**, **planned** or **resolved**; a word we don't know means open. Of an incident the portal keeps its title (at most 300 characters), a short text (at most 200), its link, its state and its times. Resolved ones are kept 14 days, planned work from 14 days back to 14 days ahead, at most 100 per page. A read page replaces what was stored of it. An incident is never a story and never raises the urgency of one.
 57. A provider is "Open problem" if it has an open incident with news in the last 7 days, "Older problem still open" if all its open ones are older, "No open problem" only if its page was read successfully in the last 3 hours, and else "Unknown". The Status page shows the reader's providers first, with open incidents, planned work of the next 14 days and what was fixed in the last 3 days; of the others it shows the open ones. More than 3 planned and fixed entries of one provider are folded. An open incident with recent news at a provider of one of the reader's tools is a thing to do. On a phone the Status page opens from Today.
-58. The Versions page shows for each chosen version its support (rules 24 and 25), its newest patch with date and release notes, and the newest version of the tool. A newest patch that came out in the last 14 days is a thing to do, if the version is still supported and the patch is not the first release. The portal does not know which patch the reader runs, and says so.
+58. The Versions page shows for each chosen version its support (rules 24 and 25), its newest patch with date and release notes, and the newest version of the tool. A newest patch of a chosen version that came out in the last 14 days is a thing to do, if the version is still supported and the patch is not the first release. The portal does not know which patch the reader runs, and says so.
 59. "Switched off soon" on the Versions page lists headlines of Azure Updates and the Databricks release notes that say something is retired, deprecated or no longer supported, with the date they name. A date more than 30 days past is left out, a notice without a date is listed for 90 days. It shows the reader's tools first, and all on request.
 
 ### Fixed versions

@@ -50,7 +50,9 @@ async function choose(page: Page) {
     await page.getByRole('checkbox', { name, exact: true }).check()
   }
   await page.getByLabel('Version of Kubernetes').selectOption('1.32')
+  await page.getByRole('button', { name: 'Add to Kubernetes', exact: true }).click()
   await page.getByLabel('Version of PostgreSQL').selectOption('13')
+  await page.getByRole('button', { name: 'Add to PostgreSQL', exact: true }).click()
   await page.getByRole('link', { name: 'See what affects you' }).click()
   await expect(row(page, NGINX)).toBeVisible()
 }
